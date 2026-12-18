@@ -128,7 +128,7 @@ func run() int {
 		}
 		return 0
 	case "folders":
-		err = tui.RunFolderPicker(ctx, tui.Deps{
+		err = tui.RunFolderPicker(context.Background(), tui.Deps{
 			Cfg:     cfg,
 			Rclone:  runner,
 			Systemd: sysd,
@@ -141,7 +141,7 @@ func run() int {
 		}
 		return 0
 	case "menu":
-		err = tui.Run(ctx, tui.Deps{
+		err = tui.Run(context.Background(), tui.Deps{
 			Cfg:     cfg,
 			Rclone:  runner,
 			Systemd: sysd,

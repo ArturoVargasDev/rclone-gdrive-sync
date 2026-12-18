@@ -115,15 +115,23 @@ func (d *Doctor) checkDeps(ctx context.Context, r *Report) {
 	if _, err := d.Rclone.LookPath(); err != nil {
 		r.add(sec, StatusFail, i18n.T("Falta rclone (obligatorio)", "Missing rclone (required)"))
 	} else {
-		out, _, _ := d.Rclone.Run(ctx, []string{"version"})
-		maj, min, raw, ok := rclone.ParseVersion(out)
-		switch {
-		case !ok:
+		out, stderr, err := d.Rclone.Run(ctx, []string{"version"})
+		if err != nil {
+			detail := strings.TrimSpace(stderr)
+			if detail == "" {
+				detail = err.Error()
+			}
+			r.add(sec, StatusFail, fmt.Sprintf(i18n.T("Error ejecutando rclone version: %s", "Failed running rclone version: %s"), detail))
+		} else {
+			maj, min, raw, ok := rclone.ParseVersion(out)
+			switch {
+			case !ok:
 			r.add(sec, StatusWarn, fmt.Sprintf(i18n.T("No se pudo determinar la versión de rclone (%s); se requiere >= 1.68", "Could not determine rclone version (%s); >= 1.68 required"), raw))
 		case !rclone.MinVersionOK(maj, min):
 			r.add(sec, StatusFail, fmt.Sprintf(i18n.T("rclone %s es demasiado antiguo (se requiere >= 1.68). Actualiza: curl https://rclone.org/install.sh | sudo bash", "rclone %s is too old (>= 1.68 required). Update: curl https://rclone.org/install.sh | sudo bash"), raw))
-		default:
-			r.add(sec, StatusOK, fmt.Sprintf("rclone %s (>= 1.68)", raw))
+			default:
+				r.add(sec, StatusOK, fmt.Sprintf("rclone %s (>= 1.68)", raw))
+			}
 		}
 	}
 
@@ -179,7 +187,15 @@ func (d *Doctor) checkRemote(ctx context.Context, r *Report) {
 	}
 
 	remoteName := strings.SplitN(d.Cfg.Remote, ":", 2)[0]
-	remotesOut, _, _ := d.Rclone.Run(ctx, []string{"listremotes"})
+	remotesOut, stderr, err := d.Rclone.Run(ctx, []string{"listremotes"})
+	if err != nil {
+		detail := strings.TrimSpace(stderr)
+		if detail == "" {
+			detail = err.Error()
+		}
+		r.add(sec, StatusFail, fmt.Sprintf(i18n.T("Error ejecutando rclone listremotes: %s", "Failed running rclone listremotes: %s"), detail))
+		return
+	}
 	if !hasExactLine(remotesOut, remoteName+":") {
 		r.add(sec, StatusFail, fmt.Sprintf(i18n.T("El remote %s: no existe en rclone (ejecuta gdrive-sync setup)", "Remote %s: does not exist in rclone (run gdrive-sync setup)"), remoteName))
 		return

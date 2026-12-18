@@ -18,6 +18,7 @@ import (
 
 type fakeRclone struct {
 	version    string
+	runErr     error
 	noRemote   bool
 	noClientID bool
 	aboutErr   error
@@ -32,6 +33,9 @@ func (f fakeRclone) RunInteractive(context.Context, []string, io.Reader, io.Writ
 	return nil
 }
 func (f fakeRclone) Run(_ context.Context, args []string) (string, string, error) {
+	if f.runErr != nil {
+		return "", "", f.runErr
+	}
 	if len(args) == 0 {
 		return "", "", nil
 	}
@@ -147,5 +151,11 @@ func TestDoctorFailureModes(t *testing.T) {
 	d4.PathEnv = filepath.Join(d4.Cfg.Home, ".local", "share", "..", "bin") + ":/usr/bin"
 	if rep4 := d4.Run(context.Background()); rep4.Warnings != 0 {
 		t.Fatalf("expected cleaned PATH entry to pass without warnings, got %d", rep4.Warnings)
+	}
+
+	d5 := setupHealthyDoctor(t, fakeRclone{runErr: context.Canceled})
+	rep5 := d5.Run(context.Background())
+	if rep5.Failures < 2 {
+		t.Fatalf("expected explicit failures when rclone fails to execute, got %d", rep5.Failures)
 	}
 }

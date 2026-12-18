@@ -5,7 +5,9 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -784,7 +786,10 @@ func Run(ctx context.Context, deps Deps) error {
 			return nil
 		}
 		fmt.Println()
-		if serr := setup.RunCLI(ctx, deps.Cfg, deps.Rclone, deps.Systemd, deps.Version, os.Stdin, os.Stdout, os.Stderr); serr != nil {
+		setupCtx, cancelSetup := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		serr := setup.RunCLI(setupCtx, deps.Cfg, deps.Rclone, deps.Systemd, deps.Version, os.Stdin, os.Stdout, os.Stderr)
+		cancelSetup()
+		if serr != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", serr)
 		}
 		fmt.Print(i18n.T("\nPresiona Enter para volver al menú...", "\nPress Enter to return to menu..."))
