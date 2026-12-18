@@ -442,6 +442,35 @@ assert_out_contains "es_MX usa español" "^Uso: gdrive-sync"
 MOCK_LANG="es_MX.UTF-8" MOCK_GDRIVE_LANG="en" run_sync help
 assert_out_contains "GDRIVE_SYNC_LANG=en sobreescribe locale es" "^Usage: gdrive-sync"
 
+echo "== 16. install.sh y uninstall.sh =="
+reset_mock_vars
+setup_env t16a
+rm -rf "$T/home/GoogleDrive" "$T/config/gdrive-sync"
+RC=0
+env -i PATH="$T/mock/bin:/usr/bin:/bin" HOME="$T/home" XDG_CONFIG_HOME="$T/config" MOCK_DIR="$T/mock" MOCK_RCLONE_VERSION="1.60.0" bash "$REPO_DIR/install.sh" >/dev/null 2>&1 || RC=$?
+assert_eq "install.sh rechaza rclone < 1.68" 1 "$RC"
+
+setup_env t16b
+rm -rf "$T/home/GoogleDrive" "$T/config/gdrive-sync"
+RC=0
+env -i PATH="$T/mock/bin:/usr/bin:/bin" HOME="$T/home" XDG_CONFIG_HOME="$T/config" MOCK_DIR="$T/mock" MOCK_RCLONE_VERSION="1.74.0" bash "$REPO_DIR/install.sh" >/dev/null 2>&1 || RC=$?
+assert_eq "install.sh con rclone >= 1.68 sale con 0" 0 "$RC"
+if [[ -x "$T/home/.local/bin/gdrive-sync" ]]; then ok "instala binario ejecutable"; else ko "no instaló binario ejecutable"; fi
+if [[ -f "$T/home/.local/lib/gdrive-sync/core.sh" && -f "$T/home/.local/lib/gdrive-sync/menu.sh" ]]; then ok "instala módulos en ~/.local/lib/gdrive-sync"; else ko "no instaló módulos"; fi
+if [[ -f "$T/config/gdrive-sync/config.conf" && -f "$T/config/gdrive-sync/filter.txt" ]]; then ok "instala config y filtros"; else ko "no instaló config o filtros"; fi
+if [[ -f "$T/config/systemd/user/gdrive-sync.service" && -f "$T/config/systemd/user/gdrive-sync.timer" ]]; then ok "instala unidades systemd"; else ko "no instaló unidades systemd"; fi
+if [[ -f "$T/home/GoogleDrive/RCLONE_TEST" ]]; then ok "crea RCLONE_TEST local"; else ko "no creó RCLONE_TEST local"; fi
+
+inst_ver="$(env -i PATH="$T/mock/bin:/usr/bin:/bin" HOME="$T/home" XDG_CONFIG_HOME="$T/config" "$T/home/.local/bin/gdrive-sync" --version 2>/dev/null || true)"
+assert_eq "binario instalado reporta versión 1.2.0" "gdrive-sync 1.2.0" "$inst_ver"
+
+RC=0
+env -i PATH="$T/mock/bin:/usr/bin:/bin" HOME="$T/home" XDG_CONFIG_HOME="$T/config" MOCK_DIR="$T/mock" bash "$REPO_DIR/uninstall.sh" >/dev/null 2>&1 || RC=$?
+assert_eq "uninstall.sh sale con 0" 0 "$RC"
+if [[ ! -e "$T/home/.local/bin/gdrive-sync" && ! -e "$T/home/.local/lib/gdrive-sync" ]]; then ok "uninstall elimina binario y módulos"; else ko "uninstall dejó binario o módulos"; fi
+if [[ ! -e "$T/config/systemd/user/gdrive-sync.service" && ! -e "$T/config/systemd/user/gdrive-sync.timer" ]]; then ok "uninstall elimina unidades systemd"; else ko "uninstall dejó unidades systemd"; fi
+if [[ -f "$T/home/GoogleDrive/RCLONE_TEST" && -f "$T/config/gdrive-sync/config.conf" ]]; then ok "uninstall conserva archivos y config"; else ko "uninstall borró archivos o config"; fi
+
 cleanup_bg
 echo
 echo "Resultado: $PASS pasaron, $FAIL fallaron"

@@ -2,6 +2,9 @@
 
 # rclone-gdrive-sync
 
+[![Lint and Test](https://github.com/ArturoVargasDev/rclone-gdrive-sync/actions/workflows/lint.yml/badge.svg)](https://github.com/ArturoVargasDev/rclone-gdrive-sync/actions/workflows/lint.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Free, reliable, safety-first two-way sync between Linux and Google Drive (or other `rclone` remotes) powered by `rclone bisync` + `systemd --user`.
 
 Built to fill the gap of free, stable Google Drive clients on Linux without risking data loss from network drops, API rate limits, or accidental deletes. Includes an automated setup wizard (`setup`), read-only diagnostics (`doctor`), a terminal menu (`menu`), and automatic bilingual output (English / Spanish).
@@ -96,6 +99,10 @@ Edit `~/.config/gdrive-sync/filter.txt` (or toggle common exclusions in `gdrive-
 ```
 
 Stops and removes the binary, modules, and `systemd` units while keeping your files in `~/GoogleDrive` and configuration in `~/.config/gdrive-sync/` untouched.
+
+## Architecture
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module layout, safety invariants, and failure handling.
 
 ## License
 

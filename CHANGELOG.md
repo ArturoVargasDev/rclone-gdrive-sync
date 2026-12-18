@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [SemVer](https://semver.org/lang/es/).
 
+## [1.2.0]
+
+### Añadido
+- Matriz multi-distro en GitHub Actions (`ubuntu:24.04`, `debian:bookworm-slim`, `fedora:41`, `archlinux:base`) ejecutando pruebas en entorno headless.
+- Workflow de releases automáticos (`.github/workflows/release.yml`) al publicar tags `v*.*.*` con `.tar.gz` y `SHA256SUMS`.
+- Documentación de arquitectura en `docs/ARCHITECTURE.md` y badges en `README.md` / `README.es.md`.
+- Pruebas integradas de `install.sh` y `uninstall.sh` en `tests/run_tests.sh`.
+
 ## [1.1.0]
 
 ### Añadido

@@ -2,6 +2,9 @@
 
 # rclone-gdrive-sync
 
+[![Lint and Test](https://github.com/ArturoVargasDev/rclone-gdrive-sync/actions/workflows/lint.yml/badge.svg)](https://github.com/ArturoVargasDev/rclone-gdrive-sync/actions/workflows/lint.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Sincronización bidireccional gratuita, confiable y blindada entre Linux y Google Drive (u otros remotes de `rclone`) usando `rclone bisync` + `systemd --user`.
 
 Pensado para cubrir la falta de clientes gratuitos y estables en Linux sin perder archivos por errores de red, límites de cuota o borrados accidentales. Incluye asistente de configuración automatizado (`setup`), diagnóstico (`doctor`), menú interactivo en terminal (`menu`) e interfaz bilingüe automática (español / inglés).
@@ -96,6 +99,10 @@ Edita `~/.config/gdrive-sync/filter.txt` (o usa la opción de exclusiones en `gd
 ```
 
 Detiene y elimina el binario, los módulos y las unidades `systemd`, manteniendo intactos tus archivos en `~/GoogleDrive` y tu configuración en `~/.config/gdrive-sync/`.
+
+## Arquitectura
+
+Consulta [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (en inglés) para ver la estructura de módulos y decisiones de seguridad.
 
 ## Licencia
 

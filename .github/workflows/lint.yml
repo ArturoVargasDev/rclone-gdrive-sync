@@ -21,3 +21,35 @@ jobs:
 
       - name: Run tests
         run: ./tests/run_tests.sh
+
+  multi-distro:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: ubuntu-24.04
+            image: ubuntu:24.04
+            prep: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq bash util-linux coreutils findutils grep sed git ca-certificates >/dev/null
+          - distro: debian-bookworm
+            image: debian:bookworm-slim
+            prep: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq bash util-linux coreutils findutils grep sed git ca-certificates >/dev/null
+          - distro: fedora-41
+            image: fedora:41
+            prep: dnf install -y -q bash util-linux coreutils findutils grep sed git >/dev/null
+          - distro: archlinux
+            image: archlinux:base
+            prep: pacman -Sy --noconfirm --quiet bash util-linux coreutils findutils grep sed git >/dev/null
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Install minimal runtime dependencies
+        run: ${{ matrix.prep }}
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run syntax check and test suite
+        run: |
+          bash -n bin/gdrive-sync lib/*.sh install.sh uninstall.sh tests/run_tests.sh
+          ./tests/run_tests.sh
