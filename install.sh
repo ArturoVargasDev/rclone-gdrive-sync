@@ -7,7 +7,7 @@ OLD_LIB_DIR="$HOME/.local/lib/gdrive-sync"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/gdrive-sync"
 SYSTEMD_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 LOCAL_DIR="$HOME/GoogleDrive"
-VERSION="2.1.1"
+VERSION="2.1.2"
 
 echo "=== Instalador de rclone-gdrive-sync v${VERSION} ==="
 

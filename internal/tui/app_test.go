@@ -21,6 +21,7 @@ func (f fakeSysd) Start(string) error                { return nil }
 func (f fakeSysd) Stop(string) error                 { return nil }
 func (f fakeSysd) EnableNow(string) error            { return nil }
 func (f fakeSysd) StatusText(string) string          { return "" }
+func (f fakeSysd) DaemonReload() error { return nil }
 func (f fakeSysd) LingerEnabled(string) (bool, bool) { return true, true }
 
 func newTestModel(t *testing.T) model {
@@ -110,7 +111,7 @@ func TestFoldersViewToggleSaveAndCreate(t *testing.T) {
 		t.Fatalf("expected viewFolders, got %v", mf.state)
 	}
 
-	// Toggle first folder ("Docs") and save
+	// From full "My Drive" mode (selective=false), toggling "Docs" must uncheck only "Docs" and keep "Videos" checked
 	next, _ = mf.Update(tea.KeyMsg{Type: tea.KeySpace})
 	mf = next.(model)
 	next, _ = mf.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
@@ -120,7 +121,7 @@ func TestFoldersViewToggleSaveAndCreate(t *testing.T) {
 	}
 
 	sel, items, err := folders.ReadSelection(m.deps.Cfg.FilterFile)
-	if err != nil || !sel || len(items) != 1 || items[0] != "Docs" {
+	if err != nil || !sel || len(items) != 1 || items[0] != "Videos" {
 		t.Fatalf("unexpected filter.txt selection: sel=%v items=%v err=%v", sel, items, err)
 	}
 
@@ -141,10 +142,12 @@ func TestFoldersViewToggleSaveAndCreate(t *testing.T) {
 
 func TestRunningToOutputTransition(t *testing.T) {
 	m := newTestModel(t)
+	m.width = 40
 	m.state = viewRunning
-	next, _ := m.Update(taskDoneMsg{title: "dry-run", out: "Bisync successful\n"})
+	longLine := "ERROR : Bisync failed because of a very long diagnostic message that wraps cleanly"
+	next, _ := m.Update(taskDoneMsg{title: "dry-run", out: longLine + "\n"})
 	mo := next.(model)
-	if mo.state != viewOutput || !strings.Contains(mo.View(), "Bisync successful") {
-		t.Fatalf("expected viewOutput with result, got state=%v view=%s", mo.state, mo.View())
+	if mo.state != viewOutput || !strings.Contains(mo.View(), "wraps cleanly") {
+		t.Fatalf("expected viewOutput with wrapped result, got state=%v view=%s", mo.state, mo.View())
 	}
 }

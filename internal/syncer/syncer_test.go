@@ -54,6 +54,7 @@ func (s *fakeSystemd) IsActive(string) bool                  { return s.active }
 func (s *fakeSystemd) Start(string) error                    { s.active = true; s.starts++; return nil }
 func (s *fakeSystemd) Stop(string) error                     { s.active = false; s.stops++; return nil }
 func (s *fakeSystemd) EnableNow(string) error                { s.active = true; return nil }
+func (s *fakeSystemd) DaemonReload() error                   { return nil }
 func (s *fakeSystemd) StatusText(string) string              { return "active" }
 func (s *fakeSystemd) LingerEnabled(string) (bool, bool)     { return true, true }
 

@@ -11,6 +11,7 @@ type Manager interface {
 	Start(unit string) error
 	Stop(unit string) error
 	EnableNow(unit string) error
+	DaemonReload() error
 	StatusText(unit string) string
 	LingerEnabled(user string) (known bool, enabled bool)
 }
@@ -31,6 +32,10 @@ func (ExecManager) Stop(unit string) error {
 
 func (ExecManager) EnableNow(unit string) error {
 	return exec.Command("systemctl", "--user", "enable", "--now", unit).Run()
+}
+
+func (ExecManager) DaemonReload() error {
+	return exec.Command("systemctl", "--user", "daemon-reload").Run()
 }
 
 func (ExecManager) StatusText(unit string) string {

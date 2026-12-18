@@ -1,6 +1,6 @@
 # Maintainer: ArturoVargasDev <https://github.com/ArturoVargasDev/rclone-gdrive-sync>
 pkgname=rclone-gdrive-sync
-pkgver=2.1.1
+pkgver=2.1.2
 pkgrel=1
 pkgdesc="Safety-first two-way Google Drive sync for Linux using rclone bisync + systemd"
 arch=('x86_64' 'aarch64')

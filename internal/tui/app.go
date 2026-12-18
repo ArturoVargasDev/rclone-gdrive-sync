@@ -103,6 +103,7 @@ type model struct {
 	outputErr   error
 	scroll      int
 	height      int
+	width       int
 
 	trashItems  []string
 	trashCursor int
@@ -137,6 +138,7 @@ func newModel(ctx context.Context, deps Deps) model {
 		state:          viewMenu,
 		spinner:        sp,
 		height:         24,
+		width:          80,
 		folderSelected: make(map[string]bool),
 		folderInput:    ti,
 	}
@@ -177,6 +179,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.height = msg.Height
+		if msg.Width > 0 {
+			m.width = msg.Width
+		}
 		return m, nil
 	case spinner.TickMsg:
 		if m.state == viewRunning {
@@ -552,7 +557,12 @@ func (m model) updateFolders(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		name := m.folderDirs[m.folderCursor]
-		m.folderSelective = true
+		if !m.folderSelective {
+			for _, d := range m.folderDirs {
+				m.folderSelected[d] = true
+			}
+			m.folderSelective = true
+		}
 		m.folderSelected[name] = !m.folderSelected[name]
 		m.folderNeedResync = false
 		m.folderMsg = ""
@@ -675,9 +685,13 @@ func (m model) viewOutputScreen() string {
 	if end > len(m.outputLines) {
 		end = len(m.outputLines)
 	}
-	for _, line := range m.outputLines[m.scroll:end] {
-		b.WriteString("  " + line + "\n")
+	wrapW := m.width - 4
+	if wrapW < 20 {
+		wrapW = 20
 	}
+	wrapStyle := lipgloss.NewStyle().Width(wrapW)
+	b.WriteString(wrapStyle.Render(strings.Join(m.outputLines[m.scroll:end], "\n")))
+	b.WriteString("\n")
 
 	b.WriteString("\n")
 	b.WriteString("  " + styleSubtle.Render(i18n.T("↑/↓ desplazar · Enter/Esc volver", "↑/↓ scroll · Enter/Esc back")))
@@ -775,9 +789,11 @@ func (m model) viewFoldersScreen() string {
 // Run launches the interactive Bubble Tea menu, handing control cleanly to setup when chosen.
 func Run(ctx context.Context, deps Deps) error {
 	for {
-		m := newModel(ctx, deps)
+		tuiCtx, cancelTUI := context.WithCancel(ctx)
+		m := newModel(tuiCtx, deps)
 		p := tea.NewProgram(m)
 		finalModel, err := p.Run()
+		cancelTUI()
 		if err != nil {
 			return err
 		}
@@ -800,7 +816,9 @@ func Run(ctx context.Context, deps Deps) error {
 
 // RunFolderPicker opens the selective Drive folder picker directly.
 func RunFolderPicker(ctx context.Context, deps Deps) error {
-	m := newModel(ctx, deps)
+	tuiCtx, cancelTUI := context.WithCancel(ctx)
+	defer cancelTUI()
+	m := newModel(tuiCtx, deps)
 	m.standalonePick = true
 	m.state = viewRunning
 	m.runningTitle = i18n.T("Consultando carpetas de Google Drive...", "Listing Google Drive folders...")

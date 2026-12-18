@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [SemVer](https://semver.org/lang/es/).
 
+## [2.1.2]
+
+### Corregido
+- **Carpetas de Drive (TUI)**: al desmarcar una carpeta desde el modo *"Todo Mi unidad"*, solo se desmarca esa carpeta manteniendo marcadas todas las demás.
+- **`setup` (`client_secret` y cancelación)**: usa `term.ReadPassword` nativo (sin `stty` externo) y aborta limpiamente ante `Ctrl+C` o EOF; ejecuta `systemctl --user daemon-reload` antes de activar el timer.
+- **Ciclo de vida y visibilidad del TUI**: cancela subprocesos `rclone` en curso si sales con `Ctrl+C` y ajusta las líneas largas en el visor de salida para que no se corten.
+
 ## [2.1.1]
 
 ### Mejorado

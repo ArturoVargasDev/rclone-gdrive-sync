@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
+	"github.com/charmbracelet/x/term"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -196,32 +196,49 @@ func RunCLI(ctx context.Context, cfg *config.Config, runner rclone.Runner, sysd 
 	}
 
 	sc := bufio.NewScanner(in)
-	ask := func(prompt, def string) string {
+	ask := func(prompt, def string) (string, error) {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 		if def != "" {
 			_, _ = fmt.Fprintf(out, "%s [%s]: ", prompt, def)
 		} else {
 			_, _ = fmt.Fprintf(out, "%s: ", prompt)
 		}
-		if sc.Scan() {
-			if v := strings.TrimSpace(sc.Text()); v != "" {
-				return v
+		if !sc.Scan() {
+			if err := ctx.Err(); err != nil {
+				return "", err
 			}
+			if err := sc.Err(); err != nil {
+				return "", err
+			}
+			return "", context.Canceled
 		}
-		return def
+		if v := strings.TrimSpace(sc.Text()); v != "" {
+			return v, nil
+		}
+		return def, nil
 	}
-	askYN := func(q string, defYes bool) bool {
+	askYN := func(q string, defYes bool) (bool, error) {
 		hint := i18n.T("[s/N]", "[y/N]")
 		def := "n"
 		if defYes {
 			hint = i18n.T("[S/n]", "[Y/n]")
 			def = "y"
 		}
-		ans := strings.ToLower(ask(q+" "+hint, def))
-		return strings.HasPrefix(ans, "y") || strings.HasPrefix(ans, "s")
+		ans, err := ask(q+" "+hint, def)
+		if err != nil {
+			return false, err
+		}
+		ans = strings.ToLower(ans)
+		return strings.HasPrefix(ans, "y") || strings.HasPrefix(ans, "s"), nil
 	}
 
 	_, _ = fmt.Fprintf(out, "== %s ==\n", i18n.T("Paso 1/4: configuración local", "Step 1/4: local configuration"))
-	dirInput := ask(i18n.T("Carpeta local a sincronizar", "Local folder to sync"), cfg.LocalDir)
+	dirInput, err := ask(i18n.T("Carpeta local a sincronizar", "Local folder to sync"), cfg.LocalDir)
+	if err != nil {
+		return err
+	}
 	localDir, err := ExpandPath(dirInput, cfg.Home)
 	if err != nil {
 		return err
@@ -239,16 +256,34 @@ func RunCLI(ctx context.Context, cfg *config.Config, runner rclone.Runner, sysd 
 	exists, customID, authOK := RemoteStatus(ctx, runner, remoteName)
 	if !exists {
 		var cid, csec string
-		if askYN(i18n.T("¿Usar tu propio client_id? (recomendado: evita errores 403)", "Use your own client_id? (recommended: avoids 403 rate limits)"), true) {
-			if askYN(i18n.T("¿Mostrar la guía para crearlo?", "Show guide to create one?"), false) {
+		useOwn, err := askYN(i18n.T("¿Usar tu propio client_id? (recomendado: evita errores 403)", "Use your own client_id? (recommended: avoids 403 rate limits)"), true)
+		if err != nil {
+			return err
+		}
+		if useOwn {
+			showGuide, err := askYN(i18n.T("¿Mostrar la guía para crearlo?", "Show guide to create one?"), false)
+			if err != nil {
+				return err
+			}
+			if showGuide {
 				_, _ = fmt.Fprint(out, ClientIDGuide())
 			}
-			cid = ask("Client ID", "")
-			csec = readSecret(sc, out, i18n.T("Client Secret (oculto)", "Client Secret (hidden)"))
+			cid, err = ask("Client ID", "")
+			if err != nil {
+				return err
+			}
+			csec, err = readSecret(ctx, sc, in, out, i18n.T("Client Secret (oculto)", "Client Secret (hidden)"))
+			if err != nil {
+				return err
+			}
 		}
 		headless := false
 		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
-			if !askYN(i18n.T("¿Puedes abrir el navegador en ESTA máquina para autorizar?", "Can you open a browser on THIS machine to authorize?"), false) {
+			canBrowse, err := askYN(i18n.T("¿Puedes abrir el navegador en ESTA máquina para autorizar?", "Can you open a browser on THIS machine to authorize?"), false)
+			if err != nil {
+				return err
+			}
+			if !canBrowse {
 				headless = true
 			}
 		}
@@ -261,11 +296,21 @@ func RunCLI(ctx context.Context, cfg *config.Config, runner rclone.Runner, sysd 
 			i18n.T("Mantenerlo como está", "Keep as is"),
 			i18n.T("Migrar a un client_id propio", "Migrate to custom client_id"),
 			i18n.T("Solo renovar el token", "Refresh token only"))
-		switch ask(i18n.T("Elige [1-3]", "Choose [1-3]"), "1") {
+		choice, err := ask(i18n.T("Elige [1-3]", "Choose [1-3]"), "1")
+		if err != nil {
+			return err
+		}
+		switch choice {
 		case "1":
 		case "2":
-			cid := ask("Client ID", "")
-			csec := readSecret(sc, out, i18n.T("Client Secret (oculto)", "Client Secret (hidden)"))
+			cid, err := ask("Client ID", "")
+			if err != nil {
+				return err
+			}
+			csec, err := readSecret(ctx, sc, in, out, i18n.T("Client Secret (oculto)", "Client Secret (hidden)"))
+			if err != nil {
+				return err
+			}
 			if err := UpdateRemoteClientID(ctx, runner, remoteName, cid, csec, in, out, errOut); err != nil {
 				return err
 			}
@@ -297,7 +342,12 @@ func RunCLI(ctx context.Context, cfg *config.Config, runner rclone.Runner, sysd 
 
 	_, _ = fmt.Fprintf(out, "\n== %s ==\n", i18n.T("Paso 4/4: sincronización automática", "Step 4/4: automatic sync"))
 	if !sysd.IsActive(cfg.TimerUnit) {
-		if askYN(i18n.T("¿Activar la sincronización automática cada 15 minutos ahora?", "Enable automatic sync every 15 minutes now?"), true) {
+		enableTimer, err := askYN(i18n.T("¿Activar la sincronización automática cada 15 minutos ahora?", "Enable automatic sync every 15 minutes now?"), true)
+		if err != nil {
+			return err
+		}
+		if enableTimer {
+			_ = sysd.DaemonReload()
 			if err := sysd.EnableNow(cfg.TimerUnit); err == nil {
 				_, _ = fmt.Fprintf(out, "[OK] %s\n", i18n.T("Timer activado.", "Timer enabled."))
 			}
@@ -309,20 +359,27 @@ func RunCLI(ctx context.Context, cfg *config.Config, runner rclone.Runner, sysd 
 	return nil
 }
 
-func readSecret(sc *bufio.Scanner, out io.Writer, prompt string) string {
+func readSecret(ctx context.Context, sc *bufio.Scanner, in io.Reader, out io.Writer, prompt string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	_, _ = fmt.Fprintf(out, "%s: ", prompt)
-	tty := false
-	if fi, err := os.Stdin.Stat(); err == nil && (fi.Mode()&os.ModeCharDevice) != 0 {
-		tty = true
-		_ = exec.Command("stty", "-echo").Run()
-	}
-	var val string
-	if sc.Scan() {
-		val = strings.TrimSpace(sc.Text())
-	}
-	if tty {
-		_ = exec.Command("stty", "echo").Run()
+	if f, ok := in.(*os.File); ok && term.IsTerminal(f.Fd()) {
+		raw, err := term.ReadPassword(f.Fd())
 		_, _ = fmt.Fprintln(out)
+		if err != nil {
+			return "", err
+		}
+		return strings.TrimSpace(string(raw)), nil
 	}
-	return val
+	if !sc.Scan() {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		if err := sc.Err(); err != nil {
+			return "", err
+		}
+		return "", context.Canceled
+	}
+	return strings.TrimSpace(sc.Text()), nil
 }

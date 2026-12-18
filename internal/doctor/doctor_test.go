@@ -77,6 +77,7 @@ func (f fakeSysd) Start(string) error                { return nil }
 func (f fakeSysd) Stop(string) error                 { return nil }
 func (f fakeSysd) EnableNow(string) error            { return nil }
 func (f fakeSysd) StatusText(string) string          { return "" }
+func (f fakeSysd) DaemonReload() error { return nil }
 func (f fakeSysd) LingerEnabled(string) (bool, bool) { return true, true }
 
 func setupHealthyDoctor(t *testing.T, fr fakeRclone) *Doctor {

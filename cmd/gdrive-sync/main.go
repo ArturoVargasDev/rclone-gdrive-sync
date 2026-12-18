@@ -22,7 +22,7 @@ import (
 	"github.com/ArturoVargasDev/rclone-gdrive-sync/internal/tui"
 )
 
-var Version = "2.1.1"
+var Version = "2.1.2"
 
 func printHelp() {
 	if i18n.Current() == i18n.ES {
