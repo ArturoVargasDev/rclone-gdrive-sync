@@ -1,26 +1,28 @@
+**English** | [Español](README.es.md)
+
 # rclone-gdrive-sync
 
-Sincronización bidireccional gratuita, confiable y blindada entre Linux y Google Drive (u otros remotes de `rclone`) usando `rclone bisync` + `systemd --user`.
+Free, reliable, safety-first two-way sync between Linux and Google Drive (or other `rclone` remotes) powered by `rclone bisync` + `systemd --user`.
 
-Pensado para cubrir la falta de clientes gratuitos y estables en Linux sin perder archivos por errores de red, límites de cuota o borrados accidentales.
+Built to fill the gap of free, stable Google Drive clients on Linux without risking data loss from network drops, API rate limits, or accidental deletes. Includes an automated setup wizard (`setup`), read-only diagnostics (`doctor`), a terminal menu (`menu`), and automatic bilingual output (English / Spanish).
 
-## Características de seguridad
+## Safety features
 
-- **Papelera local automática (`--backup-dir1`)**: los archivos borrados desde el remoto se mueven a `~/.local/share/rclone/trash/YYYY-MM-DD` y se conservan 30 días antes de purgarse.
-- **Archivo centinela (`--check-access`)**: exige que exista `RCLONE_TEST` en ambos lados; si un disco no monta o una ruta aparece vacía, aborta antes de borrar nada.
-- **Protección contra borrados masivos (`>50%`)**: si mueves o borras más del 50% de los archivos de golpe, `bisync` aborta y te notifica para que lo confirmes manualmente con `gdrive-sync force`.
-- **Sin `--resync` destructivo automático**: solo ejecuta `--resync` en la primera corrida (cuando no existe estado previo). Ante errores de red o cuota (`403`), nunca sobreescribe ni re-descarga archivos borrados.
-- **Resiliencia nativa**: usa `--resilient --recover --max-lock 2h`, chequeo de internet previo, `flock` antes de rotar logs y notificaciones de escritorio (`notify-send`).
-- **Bajo impacto en el sistema**: el servicio `systemd` corre con `Nice=10`, `IOSchedulingClass=idle` y `TimeoutStartSec=2h`.
+- **Automatic local trash (`--backup-dir1`)**: files deleted from the remote are moved to `~/.local/share/rclone/trash/YYYY-MM-DD` and kept for 30 days before purging. List and restore them with `gdrive-sync trash`.
+- **Sentinel file (`--check-access`)**: requires `RCLONE_TEST` on both sides; if a drive fails to mount or a path appears empty, sync aborts before deleting anything.
+- **Mass-delete protection (`>50%`)**: if more than 50% of files are deleted or moved at once, `bisync` aborts and notifies you to confirm manually with `gdrive-sync force`.
+- **No destructive auto `--resync`**: `--resync` only runs on the very first run (when no prior state exists). Network, sentinel, or quota (`403`/`429`) errors never overwrite or re-download deleted files.
+- **Built-in resilience**: uses `--resilient --recover --max-lock 2h`, pre-flight internet check, `flock` before log rotation, and desktop notifications (`notify-send`).
+- **Low system impact**: the `systemd` service runs with `Nice=10`, `IOSchedulingClass=idle`, and `TimeoutStartSec=2h`.
 
-## Requisitos
+## Requirements
 
-- `rclone` (recomendado `>= 1.68` para `--recover` y `--resilient`)
+- `rclone` (`>= 1.68` for `--recover` and `--resilient`)
 - `util-linux` (`flock`)
-- `systemd` (sesión de usuario)
-- Opcionales: `curl` (chequeo de conectividad) y `libnotify` (`notify-send`)
+- `systemd` (user session)
+- Optional: `curl` (connectivity check) and `libnotify` (`notify-send`)
 
-## Instalación
+## Installation
 
 ```bash
 git clone https://github.com/ArturoVargasDev/rclone-gdrive-sync.git
@@ -28,76 +30,73 @@ cd rclone-gdrive-sync
 ./install.sh
 ```
 
-El instalador copia el binario a `~/.local/bin/gdrive-sync`, sus módulos a `~/.local/lib/gdrive-sync/`, las configuraciones a `~/.config/gdrive-sync/` (sin sobreescribir si ya existen) y las unidades a `~/.config/systemd/user/`.
+The installer copies the binary to `~/.local/bin/gdrive-sync`, its modules to `~/.local/lib/gdrive-sync/`, config templates to `~/.config/gdrive-sync/` (without overwriting existing files), and user units to `~/.config/systemd/user/`.
 
-## Configurar Google Drive (100% gratis, sin tarjeta)
+## Configure Google Drive (100% free, no credit card)
 
-Usar el `client_id` compartido de `rclone` suele provocar errores `403 RATE_LIMIT_EXCEEDED` y será restringido aún más a partir de abril de 2027. Crear el tuyo en Google Cloud Console es gratuito y no requiere facturación:
+> **Shortcut:** `gdrive-sync setup` automates steps 6–8 (creates/updates the remote via `rclone config create`, uploads `RCLONE_TEST`, and enables the timer) while reading `client_secret` with hidden input. Creating the project and OAuth credentials in Google Cloud (steps 1–5) is still done in the browser.
 
-1. Entra a [Google Cloud Console](https://console.cloud.google.com/) y crea un proyecto nuevo (ej. `rclone-personal`).
-2. Ve a **APIs & Services → Library**, busca **Google Drive API** y pulsa **Enable**.
-3. Ve a **Google Auth Platform → Branding (Desarrollo de la marca)**:
-   - **Nombre de la app**: `Rclone` (o el que prefieras)
-   - **Correo de asistencia** y **Contacto del desarrollador**: tu correo de Gmail
-   - **Logotipo**: déjalo **vacío**
-   - **Página principal**: ej. `https://rclone.org`
-   - **Política de privacidad**: ej. `https://rclone.org/privacy/`
-   - **Dominios autorizados**: agrega el dominio usado arriba (ej. `rclone.org`) y guarda.
-4. Ve a **Google Auth Platform → Audience (Público)**, selecciona **External** y pulsa **Publish App (Publicar aplicación)** para que el token no expire cada 7 días (no hace falta enviarla a verificación).
-5. Ve a **Google Auth Platform → Clients → + Create Client**, elige **Desktop app**, y copia tu **Client ID** y **Client Secret**.
-6. Configura el remote en `rclone`:
+Using `rclone`'s shared `client_id` often triggers `403 RATE_LIMIT_EXCEEDED` errors and will be restricted further starting April 2027. Creating your own in Google Cloud Console is free and requires no billing:
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/) and create a new project (e.g. `rclone-personal`).
+2. Go to **APIs & Services → Library**, search for **Google Drive API**, and click **Enable**.
+3. Go to **Google Auth Platform → Branding**:
+   - **App name**: `Rclone` (or any name you prefer)
+   - **User support email** and **Developer contact**: your Gmail address
+   - **App logo**: leave **empty**
+   - **Application home page**: e.g. `https://rclone.org`
+   - **Privacy policy link**: e.g. `https://rclone.org/privacy/`
+   - **Authorized domains**: add the domain used above (e.g. `rclone.org`) and save.
+4. Go to **Google Auth Platform → Audience**, choose **External**, and click **Publish App** so tokens do not expire every 7 days (app verification is not required).
+5. Go to **Google Auth Platform → Clients → + Create Client**, choose **Desktop app**, and copy your **Client ID** and **Client Secret**.
+6. Run the automated setup wizard:
    ```bash
-   rclone config
+   gdrive-sync setup
    ```
-   - `n` (New remote) → nombre `gdrive` → tipo `drive` (Google Drive)
-   - Pega tu `client_id` y `client_secret`
-   - Scope `1` (acceso completo) → autentica en el navegador (*Configuración avanzada → Continuar*)
-7. Sube el archivo centinela y realiza la primera sincronización:
+   *(Or do it manually: `rclone config`, upload `rclone copyto ~/GoogleDrive/RCLONE_TEST gdrive:RCLONE_TEST`, and enable the timer with `systemctl --user enable --now gdrive-sync.timer`).*
+7. (Optional) Keep the timer running even when logged out:
    ```bash
-   rclone copyto ~/GoogleDrive/RCLONE_TEST gdrive:RCLONE_TEST
-   gdrive-sync
-   ```
-8. Activa la sincronización automática cada 15 minutos:
-   ```bash
-   systemctl --user enable --now gdrive-sync.timer
    sudo loginctl enable-linger "$USER"
    ```
 
-## Uso diario
+## Daily usage
 
 ```bash
-gdrive-sync           # Sincronización manual inmediata
-gdrive-sync doctor    # Diagnóstico de solo lectura (dependencias, config, remote, centinela, systemd)
-gdrive-sync dry-run   # Simula la sincronización sin modificar archivos
-gdrive-sync trash list                        # Lista los archivos de la papelera local
-gdrive-sync trash restore AAAA-MM-DD/ruta     # Restaura un archivo (usa --force para sobreescribir)
-gdrive-sync version   # Muestra la versión
-gdrive-sync status    # Estado del timer y últimas líneas del log
-gdrive-sync pause     # Pausa la sincronización automática
-gdrive-sync resume    # Reactiva la sincronización automática
-gdrive-sync logs      # Ver logs en tiempo real
-gdrive-sync force     # Confirmar cambios/borrados masivos (>50%) de forma segura
-gdrive-sync resync    # Ejecutar --resync manual pausando el timer
+gdrive-sync menu      # Interactive terminal menu (setup, doctor, sync, trash, exclusions...)
+gdrive-sync setup     # Wizard: local folder, Google Drive remote (custom client_id), sentinel & timer
+gdrive-sync           # Run incremental sync immediately
+gdrive-sync doctor    # Read-only check (dependencies, config, remote, sentinel, systemd)
+gdrive-sync dry-run   # Simulate sync without modifying files
+gdrive-sync trash list                        # List files in local trash
+gdrive-sync trash restore YYYY-MM-DD/path     # Restore a file (pass --force to overwrite)
+gdrive-sync version   # Show version
+gdrive-sync status    # Show systemd timer status and recent log lines
+gdrive-sync pause     # Pause automatic sync
+gdrive-sync resume    # Resume automatic sync
+gdrive-sync logs      # Follow log output in real time (tail -F)
+gdrive-sync force     # Safely confirm mass delete/change (>50%) with --force
+gdrive-sync resync    # Run manual --resync safely pausing the timer
 ```
 
-## Personalización
+## Customization
 
-Edita `~/.config/gdrive-sync/config.conf` para cambiar:
-- `LOCAL_DIR` (por defecto `~/GoogleDrive`)
-- `REMOTE` (por defecto `gdrive:`, compatible con cualquier remote de `rclone`)
-- `TRASH_RETENTION_DAYS` (por defecto `30`)
-- `TPSLIMIT`, `TRANSFERS`, `CHECKERS`, `ENABLE_NOTIFICATIONS`, etc.
+Edit `~/.config/gdrive-sync/config.conf` to adjust:
+- `LOCAL_DIR` (default `~/GoogleDrive`)
+- `REMOTE` (default `gdrive:`, works with any `rclone` remote)
+- `TRASH_RETENTION_DAYS` (default `30`)
+- `TPSLIMIT`, `TRANSFERS`, `CHECKERS`, `ENABLE_NOTIFICATIONS`
+- `GDRIVE_SYNC_LANG` (`"es"` or `"en"`; empty auto-detects your system locale)
 
-Edita `~/.config/gdrive-sync/filter.txt` para ajustar las exclusiones (recuerda correr `gdrive-sync resync` después de cambiar los filtros).
+Edit `~/.config/gdrive-sync/filter.txt` (or toggle common exclusions in `gdrive-sync menu`) and remember to run `gdrive-sync resync` after changing filters.
 
-## Desinstalación
+## Uninstall
 
 ```bash
 ./uninstall.sh
 ```
 
-Detiene y elimina el binario y las unidades `systemd`, manteniendo intactos tus archivos en `~/GoogleDrive` y tu configuración en `~/.config/gdrive-sync/`.
+Stops and removes the binary, modules, and `systemd` units while keeping your files in `~/GoogleDrive` and configuration in `~/.config/gdrive-sync/` untouched.
 
-## Licencia
+## License
 
 [MIT](LICENSE)

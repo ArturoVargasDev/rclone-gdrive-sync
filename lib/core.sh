@@ -43,8 +43,8 @@ build_common_args() {
 }
 
 fail_config() {
-    log "ERROR" "Configuración inválida: $1"
-    notify critical "Google Drive Sync falló" "Configuración inválida: $1"
+    log "ERROR" "$(tr_msg "Configuración inválida" "Invalid configuration"): $1"
+    notify critical "$(tr_msg "Google Drive Sync falló" "Google Drive Sync failed")" "$(tr_msg "Configuración inválida" "Invalid configuration"): $1"
     exit 1
 }
 
@@ -68,8 +68,8 @@ check_required_commands() {
     local cmd
     for cmd in rclone flock; do
         if ! command -v "$cmd" &>/dev/null; then
-            log "ERROR" "Comando requerido no encontrado: $cmd"
-            notify critical "Google Drive Sync falló" "Falta el comando requerido: $cmd"
+            log "ERROR" "$(tr_msg "Comando requerido no encontrado" "Required command not found"): $cmd"
+            notify critical "$(tr_msg "Google Drive Sync falló" "Google Drive Sync failed")" "$(tr_msg "Falta el comando requerido" "Missing required command"): $cmd"
             exit 1
         fi
     done
@@ -79,26 +79,26 @@ preflight_checks() {
     local check_net="${1:-true}"
 
     if [[ ! -d "$LOCAL_DIR" ]]; then
-        log "ERROR" "No existe el directorio local: $LOCAL_DIR"
-        notify critical "Google Drive Sync falló" "No existe el directorio local: $LOCAL_DIR"
+        log "ERROR" "$(tr_msg "No existe el directorio local" "Local directory does not exist"): $LOCAL_DIR"
+        notify critical "$(tr_msg "Google Drive Sync falló" "Google Drive Sync failed")" "$(tr_msg "No existe el directorio local" "Local directory does not exist"): $LOCAL_DIR"
         exit 1
     fi
 
     if [[ ! -f "$LOCAL_DIR/RCLONE_TEST" ]]; then
-        log "ERROR" "Falta el archivo centinela $LOCAL_DIR/RCLONE_TEST; abortando por seguridad."
-        notify critical "Google Drive Sync abortado" "Falta RCLONE_TEST en $LOCAL_DIR"
+        log "ERROR" "$(tr_msg "Falta el archivo centinela $LOCAL_DIR/RCLONE_TEST; abortando por seguridad." "Missing sentinel $LOCAL_DIR/RCLONE_TEST; aborting for safety.")"
+        notify critical "$(tr_msg "Google Drive Sync abortado" "Google Drive Sync aborted")" "$(tr_msg "Falta RCLONE_TEST en $LOCAL_DIR" "Missing RCLONE_TEST in $LOCAL_DIR")"
         exit 1
     fi
 
     if [[ ! -f "$FILTER_FILE" ]]; then
-        log "ERROR" "No existe el archivo de filtros: $FILTER_FILE"
-        notify critical "Google Drive Sync falló" "No existe $FILTER_FILE"
+        log "ERROR" "$(tr_msg "No existe el archivo de filtros" "Filter file does not exist"): $FILTER_FILE"
+        notify critical "$(tr_msg "Google Drive Sync falló" "Google Drive Sync failed")" "$(tr_msg "No existe" "Missing") $FILTER_FILE"
         exit 1
     fi
 
     if [[ "$check_net" == "true" ]] && command -v curl &>/dev/null; then
         if ! curl -fsS --max-time 5 https://clients3.google.com/generate_204 -o /dev/null; then
-            log "INFO " "Sin conexión a internet, omitiendo corrida."
+            log "INFO " "$(tr_msg "Sin conexión a internet, omitiendo corrida." "No internet connection, skipping run.")"
             exit 0
         fi
     fi
@@ -111,10 +111,10 @@ acquire_lock_and_prepare() {
     exec 9>"$LOCK_FILE"
     if ! flock -n 9; then
         if [[ "$wait_for_lock" == "true" ]]; then
-            echo "Esperando a que termine la sincronización en curso..." >&2
+            echo "$(tr_msg "Esperando a que termine la sincronización en curso..." "Waiting for ongoing sync to finish...")" >&2
             flock 9
         else
-            log "INFO " "Instancia anterior en ejecución, saliendo."
+            log "INFO " "$(tr_msg "Instancia anterior en ejecución, saliendo." "Previous instance running, exiting.")"
             exit 0
         fi
     fi
@@ -156,30 +156,30 @@ check_rclone_min_version() {
 }
 
 cmd_status() {
-    echo "=== Estado del timer ==="
+    echo "=== $(tr_msg "Estado del timer" "Timer status") ==="
     systemctl --user status "$TIMER_UNIT" --no-pager || true
     echo
-    echo "=== Últimas 15 líneas del log ($LOG_FILE) ==="
+    echo "=== $(tr_msg "Últimas 15 líneas del log" "Last 15 log lines") ($LOG_FILE) ==="
     if [[ -f "$LOG_FILE" ]]; then
         tail -n 15 "$LOG_FILE"
     else
-        echo "Aún no existe archivo de log."
+        echo "$(tr_msg "Aún no existe archivo de log." "Log file does not exist yet.")"
     fi
 }
 
 cmd_pause() {
     systemctl --user stop "$TIMER_UNIT"
-    echo "Timer pausado ($TIMER_UNIT)."
+    echo "$(tr_msg "Timer pausado" "Timer paused") ($TIMER_UNIT)."
 }
 
 cmd_resume() {
     systemctl --user start "$TIMER_UNIT"
-    echo "Timer reactivado ($TIMER_UNIT)."
+    echo "$(tr_msg "Timer reactivado" "Timer resumed") ($TIMER_UNIT)."
 }
 
 cmd_logs() {
     if [[ ! -f "$LOG_FILE" ]]; then
-        echo "No existe el log todavía: $LOG_FILE"
+        echo "$(tr_msg "No existe el log todavía" "Log file does not exist yet"): $LOG_FILE"
         exit 1
     fi
     tail -F "$LOG_FILE"

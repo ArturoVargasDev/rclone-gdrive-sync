@@ -55,8 +55,11 @@ setup_env() {
 echo "$*" >> "$MOCK_DIR/rclone.calls"
 case "${1:-}" in
     version) echo "rclone v${MOCK_RCLONE_VERSION:-1.74.0}"; exit 0 ;;
-    listremotes) [[ -n "${MOCK_NO_REMOTE:-}" ]] || echo "gdrive:"; exit 0 ;;
+    listremotes) if [[ -z "${MOCK_NO_REMOTE:-}" || -f "$MOCK_DIR/remote_created" ]]; then echo "gdrive:"; fi; exit 0 ;;
+    copyto) touch "$MOCK_DIR/sentinel_uploaded"; exit 0 ;;
     config)
+        if [[ "${2:-}" == "create" ]]; then touch "$MOCK_DIR/remote_created"; exit 0; fi
+        if [[ "${2:-}" == "update" || "${2:-}" == "reconnect" ]]; then exit 0; fi
         if [[ "${2:-}" == "show" ]]; then
             echo "[gdrive]"; echo "type = drive"
             [[ -n "${MOCK_NO_CLIENT_ID:-}" ]] || echo "client_id = id-propio.apps.googleusercontent.com"
@@ -67,7 +70,7 @@ case "${1:-}" in
         exit 0 ;;
     about) exit "${MOCK_ABOUT_EXIT:-0}" ;;
     lsf)
-        if [[ -n "${MOCK_NO_SENTINEL:-}" ]]; then exit 3; fi
+        if [[ -n "${MOCK_NO_SENTINEL:-}" && ! -f "$MOCK_DIR/sentinel_uploaded" ]]; then exit 3; fi
         echo "RCLONE_TEST"; exit 0 ;;
 esac
 lf=""; resync=false
@@ -88,6 +91,7 @@ case "$*" in
     *is-active*) [[ -f "$MOCK_DIR/timer_active" ]]; exit $? ;;
     *" stop "*)  rm -f "$MOCK_DIR/timer_active" ;;
     *" start "*) touch "$MOCK_DIR/timer_active" ;;
+    *" enable "*) touch "$MOCK_DIR/timer_active" ;;
 esac
 exit 0
 MOCK
@@ -109,6 +113,8 @@ run_sync() {
         HOME="$T/home" \
         XDG_CONFIG_HOME="$T/config" \
         XDG_RUNTIME_DIR="$T/run" \
+        LANG="${MOCK_LANG:-es_ES.UTF-8}" \
+        GDRIVE_SYNC_LANG="${MOCK_GDRIVE_LANG:-}" \
         MOCK_DIR="$T/mock" \
         MOCK_ERR="${MOCK_ERR:-}" \
         MOCK_EXIT="${MOCK_EXIT:-0}" \
@@ -122,7 +128,7 @@ run_sync() {
 }
 
 reset_mock_vars() {
-    unset MOCK_ERR MOCK_EXIT MOCK_RESYNC_EXIT MOCK_RCLONE_VERSION MOCK_NO_REMOTE MOCK_NO_CLIENT_ID MOCK_ABOUT_EXIT MOCK_NO_SENTINEL
+    unset MOCK_LANG MOCK_GDRIVE_LANG MOCK_ERR MOCK_EXIT MOCK_RESYNC_EXIT MOCK_RCLONE_VERSION MOCK_NO_REMOTE MOCK_NO_CLIENT_ID MOCK_ABOUT_EXIT MOCK_NO_SENTINEL
 }
 
 # Simula un estado previo de bisync (evita la lógica de primera corrida).
@@ -313,6 +319,126 @@ for bad in "../evil" "2026-12-01/../../evil" "/etc/passwd" "2026-12-01/docs/../.
     assert_eq "restore rechaza ruta inválida '$bad'" 1 "$RC"
 done
 [[ ! -e "$T/home/evil" && ! -e "$T/evil" ]] && ok "no se escribió fuera de LOCAL_DIR" || ko "se escribió fuera de LOCAL_DIR"
+
+echo "== 13. setup =="
+reset_mock_vars
+SECRET="GOCSPX-sup3rsecret"
+setup_env t13a
+MOCK_NO_REMOTE=1 MOCK_NO_SENTINEL=1 run_sync setup <<< $'\ny\nn\nid-test.apps.googleusercontent.com\n'"$SECRET"$'\ny'
+assert_eq "setup remote nuevo sale con 0" 0 "$RC"
+assert_calls_contain "crea el remote con client_id propio" "config create gdrive drive scope=drive client_id=id-test.apps.googleusercontent.com client_secret="
+assert_calls_lack "navegador local: no usa config_is_local=false" "config_is_local=false"
+assert_calls_contain "sube el centinela al remoto" "copyto .*RCLONE_TEST gdrive:RCLONE_TEST"
+assert_out_lacks "setup no imprime el client_secret" "$SECRET"
+if grep -rqF "$SECRET" "$T/home/.local" "$T/config" 2>/dev/null; then ko "client_secret quedó escrito en logs/config"; else ok "client_secret no se escribe en logs ni config"; fi
+grep -q '^LOCAL_DIR="\$HOME/GoogleDrive"$' "$T/config/gdrive-sync/config.conf" && ok "guarda LOCAL_DIR en config.conf" || ko "no guardó LOCAL_DIR en config.conf"
+
+setup_env t13b
+MOCK_NO_REMOTE=1 run_sync setup <<< $'\ny\nn\nid-test\n'"$SECRET"$'\nn'
+assert_eq "setup headless sale con 0" 0 "$RC"
+assert_calls_contain "headless pasa config_is_local=false" "config_is_local=false"
+
+setup_env t13c
+MOCK_NO_REMOTE=1 run_sync setup <<< $'\nn\ny'
+assert_eq "setup con client_id compartido sale con 0" 0 "$RC"
+assert_calls_lack "client_id compartido no envía client_secret" "client_secret="
+
+setup_env t13d
+run_sync setup <<< $'\n2\nn\nid-nuevo\n'"$SECRET"
+assert_eq "migrar a client_id propio sale con 0" 0 "$RC"
+assert_calls_contain "ejecuta config update" "config update gdrive client_id=id-nuevo client_secret="
+assert_calls_contain "ejecuta config reconnect" "config reconnect gdrive:"
+assert_out_lacks "migración no imprime el client_secret" "$SECRET"
+
+setup_env t13e
+run_sync setup <<< $'\n1'
+assert_eq "setup idempotente sale con 0" 0 "$RC"
+assert_calls_lack "idempotente no ejecuta config create" "config create"
+assert_calls_lack "idempotente no sube el centinela" "copyto"
+
+setup_env t13f
+run_sync setup <<< "$T/home/Nube"$'\n1'
+assert_eq "setup con carpeta personalizada sale con 0" 0 "$RC"
+[[ -f "$T/home/Nube/RCLONE_TEST" ]] && ok "crea la carpeta y el centinela local" || ko "no creó la carpeta/centinela local"
+grep -q '^LOCAL_DIR="\$HOME/Nube"$' "$T/config/gdrive-sync/config.conf" && ok "guarda la carpeta personalizada" || ko "no guardó la carpeta personalizada"
+
+setup_env t13g
+run_sync setup <<< $'relativa/ruta'
+assert_eq "ruta relativa es rechazada" 1 "$RC"
+
+setup_env t13h
+mkdir -p "$T/config/systemd/user"; touch "$T/config/systemd/user/gdrive-sync.timer"
+run_sync setup <<< $'\n1\ny'
+assert_eq "setup con activación de timer sale con 0" 0 "$RC"
+grep -q "enable --now gdrive-sync.timer" "$T/mock/systemctl.calls" && ok "activa el timer" || ko "no activó el timer"
+
+setup_env t13i
+MOCK_NO_REMOTE=1 run_sync setup <<< $'\ny\nn\n\n'
+assert_eq "credenciales vacías abortan con 1" 1 "$RC"
+assert_calls_lack "credenciales vacías no ejecutan config create" "config create"
+
+echo "== 14. menu =="
+reset_mock_vars
+setup_env t14a
+run_sync menu <<< $'2\n0'
+assert_eq "menu -> doctor -> salir sale con 0" 0 "$RC"
+assert_out_contains "menu ejecuta doctor" "Resumen: "
+
+setup_env t14b; with_prior_state
+run_sync menu <<< $'4\n0'
+assert_eq "menu -> dry-run -> salir sale con 0" 0 "$RC"
+assert_calls_contain "menu ejecuta dry-run" "bisync .*--dry-run"
+
+setup_env t14c; with_prior_state
+MOCK_EXIT=1 run_sync menu <<< $'4\n2\n0'
+assert_eq "menu sobrevive a un fallo interno y sale con 0" 0 "$RC"
+assert_out_contains "menu continúa tras el fallo (corre doctor)" "Resumen: "
+
+setup_env t14d
+run_sync menu < /dev/null
+assert_eq "EOF inmediato sale con 0" 0 "$RC"
+
+setup_env t14e
+run_sync menu <<< $'8\n1\n0\n0'
+assert_eq "menu de exclusiones sale con 0" 0 "$RC"
+grep -qxF -- '- **/node_modules/**' "$T/config/gdrive-sync/filter.txt" && ok "activa la exclusión" || ko "no activó la exclusión"
+assert_out_contains "avisa que se requiere resync" "gdrive-sync resync"
+run_sync menu <<< $'8\n1\n0\n0'
+grep -qxF -- '- **/node_modules/**' "$T/config/gdrive-sync/filter.txt" && ko "no desactivó la exclusión" || ok "desactiva la exclusión"
+grep -qxF -- '- *.tmp' "$T/config/gdrive-sync/filter.txt" && ok "conserva el resto de reglas" || ko "perdió reglas existentes"
+
+setup_env t14f
+run_sync menu <<< $'99\n0'
+assert_eq "opción inválida no rompe el menú" 0 "$RC"
+assert_out_contains "avisa opción inválida" "Opción inválida"
+
+echo "== 15. i18n (en / es) =="
+reset_mock_vars
+setup_env t15a
+MOCK_LANG="en_US.UTF-8" run_sync help
+assert_eq "help en inglés sale con 0" 0 "$RC"
+assert_out_contains "help en inglés usa Usage:" "^Usage: gdrive-sync"
+
+MOCK_LANG="en_US.UTF-8" run_sync doctor
+assert_eq "doctor en inglés sale con 0" 0 "$RC"
+assert_out_contains "doctor en inglés muestra Summary" "Summary: 0 critical failures"
+
+MOCK_LANG="en_US.UTF-8" run_sync trash list
+assert_out_contains "trash en inglés muestra empty" "Local trash is empty"
+
+MOCK_LANG="en_US.UTF-8" run_sync menu <<< $'0'
+assert_eq "menu en inglés sale con 0" 0 "$RC"
+assert_out_contains "menu en inglés muestra Setup wizard" "Setup wizard"
+assert_out_contains "menu en inglés muestra Exit" "Exit"
+
+MOCK_LANG="C" run_sync help
+assert_out_contains "locale C usa inglés" "^Usage: gdrive-sync"
+
+MOCK_LANG="es_MX.UTF-8" run_sync help
+assert_out_contains "es_MX usa español" "^Uso: gdrive-sync"
+
+MOCK_LANG="es_MX.UTF-8" MOCK_GDRIVE_LANG="en" run_sync help
+assert_out_contains "GDRIVE_SYNC_LANG=en sobreescribe locale es" "^Usage: gdrive-sync"
 
 cleanup_bg
 echo

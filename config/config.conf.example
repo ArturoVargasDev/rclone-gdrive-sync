@@ -38,3 +38,6 @@ DRIVE_CHUNK_SIZE="64M"
 
 # Notificaciones de escritorio (true/false)
 ENABLE_NOTIFICATIONS=true
+
+# Idioma de la interfaz ("es" o "en"; vacío detecta el idioma del sistema)
+# GDRIVE_SYNC_LANG=""

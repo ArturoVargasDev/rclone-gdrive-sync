@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [SemVer](https://semver.org/lang/es/).
 
+## [1.1.0]
+
+### Añadido
+- `gdrive-sync setup`: asistente idempotente que configura `LOCAL_DIR`, crea/actualiza el remote de Google Drive con `rclone config create|update|reconnect` (con `client_id` propio, entrada oculta para el secreto y modo headless), sube el centinela `RCLONE_TEST` y ofrece activar el timer.
+- `gdrive-sync menu`: menú interactivo en terminal (Bash puro) con acceso a setup, doctor, sync, dry-run, pausa/reanudación, estado, papelera y exclusiones comunes de `filter.txt`.
+
 ## [1.0.0]
 
 ### Añadido
