@@ -110,9 +110,9 @@ _setup_step_local() {
 
     local input new_dir
     _setup_ask input "$(tr_msg "Carpeta local a sincronizar" "Local folder to sync")" "$LOCAL_DIR"
+    # shellcheck disable=SC2088
     case "$input" in
         "~") input="$HOME" ;;
-        # shellcheck disable=SC2088
         "~/"*) input="$HOME/${input#\~/}" ;;
     esac
     if [[ "$input" != /* ]]; then

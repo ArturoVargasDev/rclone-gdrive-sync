@@ -32,11 +32,11 @@ assert_calls_contain() { # descripcion patron
 }
 
 assert_out_contains() { # descripcion patron  (busca en stdout+stderr de la última ejecución)
-    if cat "$T/stdout" "$T/stderr" 2>/dev/null | grep -qE -- "$2"; then ok "$1"; else ko "$1 (no se encontró '$2' en la salida)"; fi
+    if grep -qE -- "$2" "$T/stdout" "$T/stderr" 2>/dev/null; then ok "$1"; else ko "$1 (no se encontró '$2' en la salida)"; fi
 }
 
 assert_out_lacks() { # descripcion patron
-    if cat "$T/stdout" "$T/stderr" 2>/dev/null | grep -qE -- "$2"; then ko "$1 (se encontró '$2' en la salida)"; else ok "$1"; fi
+    if grep -qE -- "$2" "$T/stdout" "$T/stderr" 2>/dev/null; then ko "$1 (se encontró '$2' en la salida)"; else ok "$1"; fi
 }
 
 assert_calls_lack() { # descripcion patron
@@ -331,6 +331,7 @@ assert_calls_lack "navegador local: no usa config_is_local=false" "config_is_loc
 assert_calls_contain "sube el centinela al remoto" "copyto .*RCLONE_TEST gdrive:RCLONE_TEST"
 assert_out_lacks "setup no imprime el client_secret" "$SECRET"
 if grep -rqF "$SECRET" "$T/home/.local" "$T/config" 2>/dev/null; then ko "client_secret quedó escrito en logs/config"; else ok "client_secret no se escribe en logs ni config"; fi
+# shellcheck disable=SC2016
 if grep -q '^LOCAL_DIR="\$HOME/GoogleDrive"$' "$T/config/gdrive-sync/config.conf"; then ok "guarda LOCAL_DIR en config.conf"; else ko "no guardó LOCAL_DIR en config.conf"; fi
 
 setup_env t13b
@@ -360,6 +361,7 @@ setup_env t13f
 run_sync setup <<< "$T/home/Nube"$'\n1'
 assert_eq "setup con carpeta personalizada sale con 0" 0 "$RC"
 if [[ -f "$T/home/Nube/RCLONE_TEST" ]]; then ok "crea la carpeta y el centinela local"; else ko "no creó la carpeta/centinela local"; fi
+# shellcheck disable=SC2016
 if grep -q '^LOCAL_DIR="\$HOME/Nube"$' "$T/config/gdrive-sync/config.conf"; then ok "guarda la carpeta personalizada"; else ko "no guardó la carpeta personalizada"; fi
 
 setup_env t13g
