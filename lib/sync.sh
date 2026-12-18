@@ -66,7 +66,7 @@ restore_timer() {
     if [[ "$_RESTORE_TIMER" == "true" ]]; then
         _RESTORE_TIMER=false
         systemctl --user start "$TIMER_UNIT" 2>/dev/null || true
-        echo "$(tr_msg "Timer reactivado." "Timer resumed.")"
+        tr_echo "Timer reactivado." "Timer resumed."
     fi
 }
 
@@ -80,7 +80,7 @@ cmd_manual_override() {
     echo "$(tr_msg "Se pausará el timer y se ejecutará rclone bisync --$mode de" "Timer will be paused and rclone bisync --$mode will run for") $LOCAL_DIR <-> $REMOTE."
     read -r -p "$(tr_msg "¿Continuar? [s/N]: " "Continue? [y/N]: ")" confirm
     if [[ ! "$confirm" =~ ^[YySs]$ ]]; then
-        echo "$(tr_msg "Cancelado." "Cancelled.")"
+        tr_echo "Cancelado." "Cancelled."
         exit 0
     fi
 

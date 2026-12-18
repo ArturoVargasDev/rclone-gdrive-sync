@@ -18,3 +18,12 @@ tr_msg() {
         printf '%s' "$2"
     fi
 }
+
+# Igual que tr_msg pero con salto de línea (evita SC2005 de echo "$(tr_msg ...)").
+tr_echo() {
+    if [[ "${GDRIVE_SYNC_LANG:-en}" == "es" ]]; then
+        printf '%s\n' "$1"
+    else
+        printf '%s\n' "$2"
+    fi
+}

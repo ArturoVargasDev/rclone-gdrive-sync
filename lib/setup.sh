@@ -28,8 +28,8 @@ _setup_ask() { # variable pregunta [default]
 
 _setup_set_conf_key() { # archivo clave valor
     local file="$1" key="$2" value="$3"
-    if [[ "$value" == *'"'* || "$value" == *'`'* || "$value" == *'\'* || "$value" == *'$'* ]]; then
-        echo "$(tr_msg "Error: el valor de $key contiene caracteres no permitidos." "Error: $key value contains disallowed characters.")" >&2
+    if [[ "$value" == *'"'* || "$value" == *'`'* || "$value" == *\\* || "$value" == *'$'* ]]; then
+        tr_echo "Error: el valor de $key contiene caracteres no permitidos." "Error: $key value contains disallowed characters." >&2
         return 1
     fi
     local stored="$value"
@@ -92,7 +92,7 @@ _setup_read_credentials() {
 
     if [[ -z "$_SETUP_CLIENT_ID" || -z "$_SETUP_CLIENT_SECRET" \
         || "$_SETUP_CLIENT_ID" =~ [[:space:]] || "$_SETUP_CLIENT_SECRET" =~ [[:space:]] ]]; then
-        echo "$(tr_msg "Error: Client ID y Client Secret son obligatorios y no deben contener espacios." "Error: Client ID and Client Secret are required and must not contain spaces.")" >&2
+        tr_echo "Error: Client ID y Client Secret son obligatorios y no deben contener espacios." "Error: Client ID and Client Secret are required and must not contain spaces." >&2
         _SETUP_CLIENT_ID=""
         _SETUP_CLIENT_SECRET=""
         return 1
@@ -112,6 +112,7 @@ _setup_step_local() {
     _setup_ask input "$(tr_msg "Carpeta local a sincronizar" "Local folder to sync")" "$LOCAL_DIR"
     case "$input" in
         "~") input="$HOME" ;;
+        # shellcheck disable=SC2088
         "~/"*) input="$HOME/${input#\~/}" ;;
     esac
     if [[ "$input" != /* ]]; then
@@ -119,7 +120,7 @@ _setup_step_local() {
         return 1
     fi
     new_dir="${input%/}"
-    [[ -n "$new_dir" ]] || { echo "$(tr_msg "Error: ruta inválida." "Error: invalid path.")" >&2; return 1; }
+    [[ -n "$new_dir" ]] || { tr_echo "Error: ruta inválida." "Error: invalid path." >&2; return 1; }
 
     if [[ ! -f "$CONFIG_FILE" ]]; then
         {
@@ -165,7 +166,7 @@ _setup_create_remote() {
     local remote_name="$1"
     local -a args=("$remote_name" drive scope=drive)
 
-    echo "$(tr_msg "El remote '${remote_name}:' no existe; se creará ahora." "Remote '${remote_name}:' does not exist; creating it now.")"
+    tr_echo "El remote '${remote_name}:' no existe; se creará ahora." "Remote '${remote_name}:' does not exist; creating it now."
     if _setup_prompt_yn "$(tr_msg "¿Usar tu propio client_id? (recomendado: evita errores 403)" "Use your own client_id? (recommended: avoids 403 rate limits)")" y; then
         if _setup_prompt_yn "$(tr_msg "¿Mostrar la guía para crearlo?" "Show guide to create one?")" n; then
             _setup_show_client_id_guide
@@ -173,14 +174,14 @@ _setup_create_remote() {
         _setup_read_credentials || return 1
         args+=("client_id=$_SETUP_CLIENT_ID" "client_secret=$_SETUP_CLIENT_SECRET")
     else
-        echo "$(tr_msg "AVISO: el client_id compartido de rclone sufre errores 403 y será restringido desde abril de 2027." "WARNING: rclone's shared client_id hits 403 rate limits and will be restricted starting April 2027.")"
+        tr_echo "AVISO: el client_id compartido de rclone sufre errores 403 y será restringido desde abril de 2027." "WARNING: rclone's shared client_id hits 403 rate limits and will be restricted starting April 2027."
     fi
 
     if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
-        echo "$(tr_msg "No se detectó entorno gráfico (¿SSH/headless?)." "No graphical session detected (SSH/headless?).")"
+        tr_echo "No se detectó entorno gráfico (¿SSH/headless?)." "No graphical session detected (SSH/headless?)."
         if ! _setup_prompt_yn "$(tr_msg "¿Puedes abrir el navegador en ESTA máquina para autorizar?" "Can you open a browser on THIS machine to authorize?")" n; then
             args+=("config_is_local=false")
-            echo "$(tr_msg "Se te pedirá ejecutar 'rclone authorize \"drive\"' en una máquina con navegador y pegar el token." "You will be asked to run 'rclone authorize \"drive\"' on a machine with a browser and paste the token.")"
+            tr_echo "Se te pedirá ejecutar 'rclone authorize \"drive\"' en una máquina con navegador y pegar el token." "You will be asked to run 'rclone authorize \"drive\"' on a machine with a browser and paste the token."
         fi
     fi
 
@@ -188,14 +189,14 @@ _setup_create_remote() {
     rclone config create "${args[@]}" || rc=$?
     _setup_clear_credentials
     if [[ $rc -ne 0 ]]; then
-        echo "$(tr_msg "Error: 'rclone config create' falló (código $rc)." "Error: 'rclone config create' failed (exit $rc).")" >&2
+        tr_echo "Error: 'rclone config create' falló (código $rc)." "Error: 'rclone config create' failed (exit $rc)." >&2
         return 1
     fi
 }
 
 _setup_manage_existing_remote() {
     local remote_name="$1"
-    echo "$(tr_msg "El remote '${remote_name}:' ya existe." "Remote '${remote_name}:' already exists.")"
+    tr_echo "El remote '${remote_name}:' ya existe." "Remote '${remote_name}:' already exists."
     if _setup_remote_has_own_client_id "$remote_name"; then
         echo "  - $(tr_msg "Usa un client_id propio." "Uses a custom client_id.")"
     else
@@ -208,7 +209,7 @@ _setup_manage_existing_remote() {
     fi
 
     local choice
-    echo "$(tr_msg "¿Qué quieres hacer?" "What would you like to do?")"
+    tr_echo "¿Qué quieres hacer?" "What would you like to do?"
     echo "  1) $(tr_msg "Mantenerlo como está" "Keep as is")"
     echo "  2) $(tr_msg "Migrar a un client_id propio (y reautenticar)" "Migrate to custom client_id (and re-auth)")"
     echo "  3) $(tr_msg "Solo renovar el token (reautenticar)" "Refresh token only (re-auth)")"
@@ -225,17 +226,17 @@ _setup_manage_existing_remote() {
             rclone config update "$remote_name" "client_id=$_SETUP_CLIENT_ID" "client_secret=$_SETUP_CLIENT_SECRET" || rc=$?
             _setup_clear_credentials
             if [[ $rc -ne 0 ]]; then
-                echo "$(tr_msg "Error: 'rclone config update' falló (código $rc)." "Error: 'rclone config update' failed (exit $rc).")" >&2
+                tr_echo "Error: 'rclone config update' falló (código $rc)." "Error: 'rclone config update' failed (exit $rc)." >&2
                 return 1
             fi
             rclone config reconnect "${remote_name}:" || {
-                echo "$(tr_msg "Error: 'rclone config reconnect' falló." "Error: 'rclone config reconnect' failed.")" >&2
+                tr_echo "Error: 'rclone config reconnect' falló." "Error: 'rclone config reconnect' failed." >&2
                 return 1
             }
             ;;
         3)
             rclone config reconnect "${remote_name}:" || {
-                echo "$(tr_msg "Error: 'rclone config reconnect' falló." "Error: 'rclone config reconnect' failed.")" >&2
+                tr_echo "Error: 'rclone config reconnect' falló." "Error: 'rclone config reconnect' failed." >&2
                 return 1
             }
             ;;
@@ -250,7 +251,7 @@ _setup_step_remote() {
     echo
     echo "== $(tr_msg "Paso 2/4: remote de Google Drive" "Step 2/4: Google Drive remote") =="
     if [[ "$REMOTE" != *:* ]]; then
-        echo "$(tr_msg "Error: REMOTE inválido ('$REMOTE'); debe contener ':'." "Error: invalid REMOTE ('$REMOTE'); must contain ':'.")" >&2
+        tr_echo "Error: REMOTE inválido ('$REMOTE'); debe contener ':'." "Error: invalid REMOTE ('$REMOTE'); must contain ':'." >&2
         return 1
     fi
     local remote_name="${REMOTE%%:*}"
@@ -264,7 +265,7 @@ _setup_step_remote() {
     if rclone about "${remote_name}:" &>/dev/null; then
         echo "[OK] $(tr_msg "Autenticación verificada (rclone about)." "Authentication verified (rclone about).")"
     else
-        echo "$(tr_msg "Error: no se pudo verificar el acceso a '${remote_name}:'. Ejecuta 'gdrive-sync doctor'." "Error: could not verify access to '${remote_name}:'. Run 'gdrive-sync doctor'.")" >&2
+        tr_echo "Error: no se pudo verificar el acceso a '${remote_name}:'. Ejecuta 'gdrive-sync doctor'." "Error: could not verify access to '${remote_name}:'. Run 'gdrive-sync doctor'." >&2
         return 1
     fi
 }
@@ -305,7 +306,7 @@ _setup_step_timer() {
             if systemctl --user enable --now "$TIMER_UNIT"; then
                 echo "[OK] $(tr_msg "Timer activado." "Timer enabled.")"
             else
-                echo "$(tr_msg "Aviso: no se pudo activar el timer." "Warning: could not enable timer.")" >&2
+                tr_echo "Aviso: no se pudo activar el timer." "Warning: could not enable timer." >&2
             fi
         fi
     else
@@ -326,20 +327,20 @@ cmd_setup() {
     echo
 
     if ! command -v rclone &>/dev/null; then
-        echo "$(tr_msg "Error: rclone no está instalado." "Error: rclone is not installed.")" >&2
+        tr_echo "Error: rclone no está instalado." "Error: rclone is not installed." >&2
         return 1
     fi
     if ! command -v flock &>/dev/null; then
-        echo "$(tr_msg "Error: falta 'flock' (paquete util-linux)." "Error: missing 'flock' (util-linux package).")" >&2
+        tr_echo "Error: falta 'flock' (paquete util-linux)." "Error: missing 'flock' (util-linux package)." >&2
         return 1
     fi
     local rc=0
     check_rclone_min_version || rc=$?
     if [[ $rc -eq 1 ]]; then
-        echo "$(tr_msg "Error: rclone ${RCLONE_DETECTED_VERSION} es demasiado antiguo (se requiere >= 1.68)." "Error: rclone ${RCLONE_DETECTED_VERSION} is too old (>= 1.68 required).")" >&2
+        tr_echo "Error: rclone ${RCLONE_DETECTED_VERSION} es demasiado antiguo (se requiere >= 1.68)." "Error: rclone ${RCLONE_DETECTED_VERSION} is too old (>= 1.68 required)." >&2
         return 1
     elif [[ $rc -eq 2 ]]; then
-        echo "$(tr_msg "Aviso: no se pudo determinar la versión de rclone; se requiere >= 1.68." "Warning: could not determine rclone version; >= 1.68 required.")"
+        tr_echo "Aviso: no se pudo determinar la versión de rclone; se requiere >= 1.68." "Warning: could not determine rclone version; >= 1.68 required."
     fi
 
     _setup_step_local || return 1
@@ -348,7 +349,7 @@ cmd_setup() {
     _setup_step_timer || return 1
 
     echo
-    echo "$(tr_msg "Configuración lista. Siguientes pasos recomendados:" "Setup complete. Recommended next steps:")"
+    tr_echo "Configuración lista. Siguientes pasos recomendados:" "Setup complete. Recommended next steps:"
     echo "  gdrive-sync doctor    # $(tr_msg "verificar todo" "verify setup")"
     echo "  gdrive-sync dry-run   # $(tr_msg "simular la primera sincronización (sin modificar archivos)" "dry-run first sync (no files modified)")"
     echo "  gdrive-sync           # $(tr_msg "sincronizar" "sync")"

@@ -206,12 +206,12 @@ setup_env t7a; with_prior_state; touch "$T/mock/timer_active"
 MOCK_EXIT=1 run_sync force <<< y
 assert_eq "force propaga exit 1 de rclone" 1 "$RC"
 assert_calls_contain "force pasa --force a rclone" "--force"
-[[ -f "$T/mock/timer_active" ]] && ok "timer reactivado tras fallo de rclone" || ko "timer NO reactivado tras fallo de rclone"
+if [[ -f "$T/mock/timer_active" ]]; then ok "timer reactivado tras fallo de rclone"; else ko "timer NO reactivado tras fallo de rclone"; fi
 
 setup_env t7b; touch "$T/mock/timer_active"; rm -f "$T/home/GoogleDrive/RCLONE_TEST"
 run_sync resync <<< y
 assert_eq "resync sin centinela sale con 1" 1 "$RC"
-[[ -f "$T/mock/timer_active" ]] && ok "timer reactivado tras fallo de preflight" || ko "timer NO reactivado tras fallo de preflight"
+if [[ -f "$T/mock/timer_active" ]]; then ok "timer reactivado tras fallo de preflight"; else ko "timer NO reactivado tras fallo de preflight"; fi
 
 setup_env t7c; with_prior_state
 run_sync force <<< y
@@ -222,7 +222,7 @@ setup_env t7d; with_prior_state; touch "$T/mock/timer_active"
 run_sync force <<< n
 assert_eq "cancelar sale con 0" 0 "$RC"
 assert_calls_lack "cancelar no invoca rclone" "bisync"
-[[ -f "$T/mock/timer_active" ]] && ok "cancelar no apaga el timer" || ko "cancelar apagó el timer"
+if [[ -f "$T/mock/timer_active" ]]; then ok "cancelar no apaga el timer"; else ko "cancelar apagó el timer"; fi
 
 echo "== 8. Flags de Google Drive opcionales =="
 reset_mock_vars
@@ -303,22 +303,22 @@ assert_out_contains "trash list muestra el archivo" "^2026-12-01/docs/nota.txt$"
 
 run_sync trash restore 2026-12-01/docs/nota.txt
 assert_eq "restore sale con 0" 0 "$RC"
-[[ "$(cat "$T/home/GoogleDrive/docs/nota.txt" 2>/dev/null)" == "contenido" ]] && ok "restore deja el archivo en LOCAL_DIR" || ko "restore no dejó el archivo en LOCAL_DIR"
-[[ ! -e "$TRASH/2026-12-01/docs/nota.txt" ]] && ok "restore retira el archivo de la papelera" || ko "restore no retiró el archivo de la papelera"
+if [[ "$(cat "$T/home/GoogleDrive/docs/nota.txt" 2>/dev/null)" == "contenido" ]]; then ok "restore deja el archivo en LOCAL_DIR"; else ko "restore no dejó el archivo en LOCAL_DIR"; fi
+if [[ ! -e "$TRASH/2026-12-01/docs/nota.txt" ]]; then ok "restore retira el archivo de la papelera"; else ko "restore no retiró el archivo de la papelera"; fi
 
 echo "contenido" > "$TRASH/2026-12-01/docs/nota.txt"; echo "version local" > "$T/home/GoogleDrive/docs/nota.txt"
 run_sync trash restore 2026-12-01/docs/nota.txt
 assert_eq "restore no sobreescribe sin --force (exit 1)" 1 "$RC"
-[[ "$(cat "$T/home/GoogleDrive/docs/nota.txt")" == "version local" ]] && ok "archivo local intacto sin --force" || ko "archivo local fue modificado sin --force"
+if [[ "$(cat "$T/home/GoogleDrive/docs/nota.txt")" == "version local" ]]; then ok "archivo local intacto sin --force"; else ko "archivo local fue modificado sin --force"; fi
 run_sync trash restore 2026-12-01/docs/nota.txt --force
 assert_eq "restore --force sale con 0" 0 "$RC"
-[[ "$(cat "$T/home/GoogleDrive/docs/nota.txt")" == "contenido" ]] && ok "--force sobreescribe" || ko "--force no sobreescribió"
+if [[ "$(cat "$T/home/GoogleDrive/docs/nota.txt")" == "contenido" ]]; then ok "--force sobreescribe"; else ko "--force no sobreescribió"; fi
 
 for bad in "../evil" "2026-12-01/../../evil" "/etc/passwd" "2026-12-01/docs/../../x" "nota.txt" "2026-12-01"; do
     run_sync trash restore "$bad"
     assert_eq "restore rechaza ruta inválida '$bad'" 1 "$RC"
 done
-[[ ! -e "$T/home/evil" && ! -e "$T/evil" ]] && ok "no se escribió fuera de LOCAL_DIR" || ko "se escribió fuera de LOCAL_DIR"
+if [[ ! -e "$T/home/evil" && ! -e "$T/evil" ]]; then ok "no se escribió fuera de LOCAL_DIR"; else ko "se escribió fuera de LOCAL_DIR"; fi
 
 echo "== 13. setup =="
 reset_mock_vars
@@ -331,7 +331,7 @@ assert_calls_lack "navegador local: no usa config_is_local=false" "config_is_loc
 assert_calls_contain "sube el centinela al remoto" "copyto .*RCLONE_TEST gdrive:RCLONE_TEST"
 assert_out_lacks "setup no imprime el client_secret" "$SECRET"
 if grep -rqF "$SECRET" "$T/home/.local" "$T/config" 2>/dev/null; then ko "client_secret quedó escrito en logs/config"; else ok "client_secret no se escribe en logs ni config"; fi
-grep -q '^LOCAL_DIR="\$HOME/GoogleDrive"$' "$T/config/gdrive-sync/config.conf" && ok "guarda LOCAL_DIR en config.conf" || ko "no guardó LOCAL_DIR en config.conf"
+if grep -q '^LOCAL_DIR="\$HOME/GoogleDrive"$' "$T/config/gdrive-sync/config.conf"; then ok "guarda LOCAL_DIR en config.conf"; else ko "no guardó LOCAL_DIR en config.conf"; fi
 
 setup_env t13b
 MOCK_NO_REMOTE=1 run_sync setup <<< $'\ny\nn\nid-test\n'"$SECRET"$'\nn'
@@ -359,8 +359,8 @@ assert_calls_lack "idempotente no sube el centinela" "copyto"
 setup_env t13f
 run_sync setup <<< "$T/home/Nube"$'\n1'
 assert_eq "setup con carpeta personalizada sale con 0" 0 "$RC"
-[[ -f "$T/home/Nube/RCLONE_TEST" ]] && ok "crea la carpeta y el centinela local" || ko "no creó la carpeta/centinela local"
-grep -q '^LOCAL_DIR="\$HOME/Nube"$' "$T/config/gdrive-sync/config.conf" && ok "guarda la carpeta personalizada" || ko "no guardó la carpeta personalizada"
+if [[ -f "$T/home/Nube/RCLONE_TEST" ]]; then ok "crea la carpeta y el centinela local"; else ko "no creó la carpeta/centinela local"; fi
+if grep -q '^LOCAL_DIR="\$HOME/Nube"$' "$T/config/gdrive-sync/config.conf"; then ok "guarda la carpeta personalizada"; else ko "no guardó la carpeta personalizada"; fi
 
 setup_env t13g
 run_sync setup <<< $'relativa/ruta'
@@ -370,7 +370,7 @@ setup_env t13h
 mkdir -p "$T/config/systemd/user"; touch "$T/config/systemd/user/gdrive-sync.timer"
 run_sync setup <<< $'\n1\ny'
 assert_eq "setup con activación de timer sale con 0" 0 "$RC"
-grep -q "enable --now gdrive-sync.timer" "$T/mock/systemctl.calls" && ok "activa el timer" || ko "no activó el timer"
+if grep -q "enable --now gdrive-sync.timer" "$T/mock/systemctl.calls"; then ok "activa el timer"; else ko "no activó el timer"; fi
 
 setup_env t13i
 MOCK_NO_REMOTE=1 run_sync setup <<< $'\ny\nn\n\n'
@@ -401,11 +401,11 @@ assert_eq "EOF inmediato sale con 0" 0 "$RC"
 setup_env t14e
 run_sync menu <<< $'8\n1\n0\n0'
 assert_eq "menu de exclusiones sale con 0" 0 "$RC"
-grep -qxF -- '- **/node_modules/**' "$T/config/gdrive-sync/filter.txt" && ok "activa la exclusión" || ko "no activó la exclusión"
+if grep -qxF -- '- **/node_modules/**' "$T/config/gdrive-sync/filter.txt"; then ok "activa la exclusión"; else ko "no activó la exclusión"; fi
 assert_out_contains "avisa que se requiere resync" "gdrive-sync resync"
 run_sync menu <<< $'8\n1\n0\n0'
-grep -qxF -- '- **/node_modules/**' "$T/config/gdrive-sync/filter.txt" && ko "no desactivó la exclusión" || ok "desactiva la exclusión"
-grep -qxF -- '- *.tmp' "$T/config/gdrive-sync/filter.txt" && ok "conserva el resto de reglas" || ko "perdió reglas existentes"
+if grep -qxF -- '- **/node_modules/**' "$T/config/gdrive-sync/filter.txt"; then ko "no desactivó la exclusión"; else ok "desactiva la exclusión"; fi
+if grep -qxF -- '- *.tmp' "$T/config/gdrive-sync/filter.txt"; then ok "conserva el resto de reglas"; else ko "perdió reglas existentes"; fi
 
 setup_env t14f
 run_sync menu <<< $'99\n0'

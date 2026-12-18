@@ -125,7 +125,7 @@ _menu_trash() {
                 fi
                 ;;
             0|q|Q) return 0 ;;
-            *) echo "$(tr_msg "Opción inválida." "Invalid option.")" ;;
+            *) tr_echo "Opción inválida." "Invalid option." ;;
         esac
     done
 }
@@ -149,13 +149,13 @@ _menu_filter_toggle() { # patron
         echo
         echo "$(tr_msg "Exclusión activada" "Exclusion enabled"): $pattern"
     fi
-    echo "$(tr_msg "IMPORTANTE: tras cambiar filtros ejecuta 'gdrive-sync resync'." "IMPORTANT: after changing filters run 'gdrive-sync resync'.")"
+    tr_echo "IMPORTANTE: tras cambiar filtros ejecuta 'gdrive-sync resync'." "IMPORTANT: after changing filters run 'gdrive-sync resync'."
 }
 
 _menu_filters() {
     if [[ ! -f "$FILTER_FILE" ]]; then
         echo
-        echo "$(tr_msg "No existe $FILTER_FILE. Ejecuta primero la opción 1." "Missing $FILTER_FILE. Run option 1 first.")"
+        tr_echo "No existe $FILTER_FILE. Ejecuta primero la opción 1." "Missing $FILTER_FILE. Run option 1 first."
         return 0
     fi
     local choice i mark
@@ -178,7 +178,7 @@ _menu_filters() {
                 if [[ "$choice" =~ ^[1-9][0-9]*$ ]] && (( choice <= ${#_MENU_FILTER_PRESETS[@]} )); then
                     _menu_filter_toggle "${_MENU_FILTER_PRESETS[$((choice - 1))]}"
                 else
-                    echo "$(tr_msg "Opción inválida." "Invalid option.")"
+                    tr_echo "Opción inválida." "Invalid option."
                 fi
                 ;;
         esac

@@ -40,7 +40,7 @@ _trash_restore() {
             --force) force=true ;;
             *)
                 if [[ -n "$rel" ]]; then
-                    echo "$(tr_msg "Error: demasiados argumentos." "Error: too many arguments.")" >&2
+                    tr_echo "Error: demasiados argumentos." "Error: too many arguments." >&2
                     return 1
                 fi
                 rel="$arg"
@@ -49,15 +49,15 @@ _trash_restore() {
     done
 
     if [[ -z "$rel" ]]; then
-        echo "$(tr_msg "Error: indica la ruta a restaurar (ver gdrive-sync trash list)." "Error: specify the path to restore (see gdrive-sync trash list).")" >&2
+        tr_echo "Error: indica la ruta a restaurar (ver gdrive-sync trash list)." "Error: specify the path to restore (see gdrive-sync trash list)." >&2
         return 1
     fi
     if [[ "$rel" == /* || "/$rel/" == */../* || "/$rel/" == */./* || "/$rel/" == *//* ]]; then
-        echo "$(tr_msg "Error: ruta inválida (no se permiten rutas absolutas, ., .. ni //)." "Error: invalid path (absolute paths, ., .., and // are not allowed).")" >&2
+        tr_echo "Error: ruta inválida (no se permiten rutas absolutas, ., .. ni //)." "Error: invalid path (absolute paths, ., .., and // are not allowed)." >&2
         return 1
     fi
     if ! [[ "$rel" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}/.+ ]]; then
-        echo "$(tr_msg "Error: formato esperado AAAA-MM-DD/ruta/al/archivo." "Error: expected format YYYY-MM-DD/path/to/file.")" >&2
+        tr_echo "Error: formato esperado AAAA-MM-DD/ruta/al/archivo." "Error: expected format YYYY-MM-DD/path/to/file." >&2
         return 1
     fi
 
@@ -69,16 +69,16 @@ _trash_restore() {
 
     local dest="$LOCAL_DIR/${rel#*/}"
     if [[ ( -e "$dest" || -L "$dest" ) && "$force" != "true" ]]; then
-        echo "$(tr_msg "Error: ya existe $dest. Usa --force para sobreescribirlo." "Error: $dest already exists. Use --force to overwrite.")" >&2
+        tr_echo "Error: ya existe $dest. Usa --force para sobreescribirlo." "Error: $dest already exists. Use --force to overwrite." >&2
         return 1
     fi
 
     if ! mkdir -p "$(dirname "$dest")"; then
-        echo "$(tr_msg "Error: no se pudo crear el directorio destino." "Error: failed to create destination directory.")" >&2
+        tr_echo "Error: no se pudo crear el directorio destino." "Error: failed to create destination directory." >&2
         return 1
     fi
     if ! mv -f -- "$src" "$dest"; then
-        echo "$(tr_msg "Error: no se pudo restaurar el archivo." "Error: failed to restore file.")" >&2
+        tr_echo "Error: no se pudo restaurar el archivo." "Error: failed to restore file." >&2
         return 1
     fi
     echo "$(tr_msg "Restaurado" "Restored"): $dest"

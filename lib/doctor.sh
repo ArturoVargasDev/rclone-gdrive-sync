@@ -51,6 +51,7 @@ _doctor_config() {
 
     local msg
     # Subshell: validate_config aborta con exit; aquí solo queremos el mensaje, sin logs ni notificaciones.
+    # shellcheck disable=SC2329
     if msg="$( ( log() { echo "$2"; }; notify() { :; }; validate_config ) 2>&1 )"; then
         doc_ok "$(tr_msg "Valores de configuración válidos" "Configuration values valid")"
     else
@@ -161,6 +162,6 @@ cmd_doctor() {
     _doctor_systemd
 
     echo
-    echo "$(tr_msg "Resumen: ${_DOC_FAILS} fallos críticos, ${_DOC_WARNS} advertencias." "Summary: ${_DOC_FAILS} critical failures, ${_DOC_WARNS} warnings.")"
+    tr_echo "Resumen: ${_DOC_FAILS} fallos críticos, ${_DOC_WARNS} advertencias." "Summary: ${_DOC_FAILS} critical failures, ${_DOC_WARNS} warnings."
     [[ "$_DOC_FAILS" -eq 0 ]]
 }

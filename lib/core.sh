@@ -21,7 +21,7 @@ build_common_args() {
     COMMON_ARGS=(
         --workdir "$WORKDIR"
         --create-empty-src-dirs
-        --compare size,modtime
+        --compare "size,modtime"
         --fast-list
         --conflict-resolve newer
         --conflict-loser num
@@ -111,7 +111,7 @@ acquire_lock_and_prepare() {
     exec 9>"$LOCK_FILE"
     if ! flock -n 9; then
         if [[ "$wait_for_lock" == "true" ]]; then
-            echo "$(tr_msg "Esperando a que termine la sincronización en curso..." "Waiting for ongoing sync to finish...")" >&2
+            tr_echo "Esperando a que termine la sincronización en curso..." "Waiting for ongoing sync to finish..." >&2
             flock 9
         else
             log "INFO " "$(tr_msg "Instancia anterior en ejecución, saliendo." "Previous instance running, exiting.")"
@@ -142,6 +142,7 @@ remote_join_path() {
 check_rclone_min_version() {
     local ver major rest minor
     ver="$(rclone version 2>/dev/null | head -n 1 | sed -E 's/^rclone v?//')"
+    # shellcheck disable=SC2034
     RCLONE_DETECTED_VERSION="$ver"
     major="${ver%%.*}"
     rest="${ver#*.}"
@@ -163,7 +164,7 @@ cmd_status() {
     if [[ -f "$LOG_FILE" ]]; then
         tail -n 15 "$LOG_FILE"
     else
-        echo "$(tr_msg "Aún no existe archivo de log." "Log file does not exist yet.")"
+        tr_echo "Aún no existe archivo de log." "Log file does not exist yet."
     fi
 }
 
