@@ -106,8 +106,9 @@ type model struct {
 	trashCursor int
 	trashMsg    string
 
-	filterCursor int
-	filterMsg    string
+	filterCursor     int
+	filterMsg        string
+	filterNeedResync bool
 
 	folderDirs       []string
 	folderSelected   map[string]bool
@@ -487,10 +488,20 @@ func (m model) updateFilters(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		enabled, err := ToggleFilter(m.deps.Cfg.FilterFile, pat)
 		if err != nil {
 			m.filterMsg = styleBadgeErr.Render("Error: ") + err.Error()
-		} else if enabled {
-			m.filterMsg = styleBadgeWarn.Render(i18n.T("Activado: ", "Enabled: ")) + pat + " — " + i18n.T("ejecuta 'gdrive-sync resync'", "run 'gdrive-sync resync'")
 		} else {
-			m.filterMsg = styleBadgeWarn.Render(i18n.T("Desactivado: ", "Disabled: ")) + pat + " — " + i18n.T("ejecuta 'gdrive-sync resync'", "run 'gdrive-sync resync'")
+			m.filterNeedResync = true
+			if enabled {
+				m.filterMsg = styleBadgeWarn.Render(i18n.T("Activado: ", "Enabled: ")) + pat + " — " + i18n.T("pulsa 'r' para aplicar ahora", "press 'r' to apply now")
+			} else {
+				m.filterMsg = styleBadgeWarn.Render(i18n.T("Desactivado: ", "Disabled: ")) + pat + " — " + i18n.T("pulsa 'r' para aplicar ahora", "press 'r' to apply now")
+			}
+		}
+	case "r":
+		if m.filterNeedResync {
+			m.filterNeedResync = false
+			m.state = viewRunning
+			m.runningTitle = i18n.T("Aplicando exclusiones (--resync)...", "Applying exclusions (--resync)...")
+			return m, tea.Batch(m.spinner.Tick, m.runSyncCmd("resync"))
 		}
 	}
 	return m, nil
@@ -714,7 +725,7 @@ func (m model) viewFiltersScreen() string {
 	if m.filterMsg != "" {
 		b.WriteString("\n  " + m.filterMsg + "\n")
 	}
-	b.WriteString("\n  " + styleSubtle.Render(i18n.T("↑/↓ mover · Space/Enter alternar · Esc volver", "↑/↓ move · Space/Enter toggle · Esc back")) + "\n")
+	b.WriteString("\n  " + styleSubtle.Render(i18n.T("↑/↓ mover · Space alternar · r aplicar · Esc volver", "↑/↓ move · Space toggle · r apply · Esc back")) + "\n")
 	return b.String()
 }
 

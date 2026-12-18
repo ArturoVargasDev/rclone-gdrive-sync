@@ -112,6 +112,13 @@ Edita `~/.config/gdrive-sync/filter.txt` (o usa la opción de exclusiones en `gd
 
 Detiene y elimina el binario, los módulos y las unidades `systemd`, manteniendo intactos tus archivos en `~/GoogleDrive` y tu configuración en `~/.config/gdrive-sync/`.
 
+## Problemas comunes
+
+- **Primera vez**: ejecuta `gdrive-sync` (o `gdrive-sync menu`) para abrir el asistente inicial.
+- **Borrado masivo (`>50%`)**: si fue intencional, confirma con `gdrive-sync force`.
+- **Token vencido o límite 403**: ejecuta `gdrive-sync setup` y elige opción 2 o 3.
+- **Recuperar un archivo borrado**: abre `gdrive-sync menu` → *Papelera local*, o usa `gdrive-sync trash restore AAAA-MM-DD/ruta`.
+
 ## Arquitectura
 
 Consulta [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (en inglés) para ver la estructura de módulos y decisiones de seguridad.

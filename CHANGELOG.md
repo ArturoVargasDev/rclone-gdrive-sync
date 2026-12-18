@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [SemVer](https://semver.org/lang/es/).
 
+## [2.1.1]
+
+### Mejorado
+- Primera ejecución en terminal interactiva sin `config.conf`: abre automáticamente el menú en lugar de fallar.
+- En el TUI (*Exclusiones*), pulsar `r` aplica `--resync` directamente con spinner (igual que en *Carpetas de Drive*).
+- `gdrive-sync logs` detecta rotación/truncado del archivo de log (`tail -F` nativo).
+- Soporte de `NO_COLOR=1` en el TUI y sección de problemas comunes en READMEs.
+
 ## [2.1.0]
 
 ### Añadido

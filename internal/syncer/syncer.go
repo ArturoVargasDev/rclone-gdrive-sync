@@ -329,7 +329,11 @@ func (s *Syncer) Logs(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("%s: %s", i18n.T("No existe el log todavía", "Log file does not exist yet"), s.Cfg.LogFile)
 	}
-	defer func() { _ = f.Close() }()
+	defer func() {
+		if f != nil {
+			_ = f.Close()
+		}
+	}()
 
 	if _, err := io.Copy(s.Stdout, f); err != nil {
 		return err
@@ -338,18 +342,35 @@ func (s *Syncer) Logs(ctx context.Context) error {
 	defer ticker.Stop()
 
 	buf := make([]byte, 4096)
+	readPending := func() {
+		for {
+			n, rerr := f.Read(buf)
+			if n > 0 {
+				_, _ = s.Stdout.Write(buf[:n])
+			}
+			if rerr != nil {
+				break
+			}
+		}
+	}
+
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
-			for {
-				n, rerr := f.Read(buf)
-				if n > 0 {
-					_, _ = s.Stdout.Write(buf[:n])
-				}
-				if rerr != nil {
-					break
+			readPending()
+
+			curInfo, err1 := f.Stat()
+			pathInfo, err2 := os.Stat(s.Cfg.LogFile)
+			if err1 == nil && err2 == nil {
+				offset, _ := f.Seek(0, io.SeekCurrent)
+				if !os.SameFile(curInfo, pathInfo) || pathInfo.Size() < offset {
+					if nf, oerr := os.Open(s.Cfg.LogFile); oerr == nil {
+						_ = f.Close()
+						f = nf
+						readPending()
+					}
 				}
 			}
 		}

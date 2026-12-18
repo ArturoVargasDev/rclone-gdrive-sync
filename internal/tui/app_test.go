@@ -73,8 +73,12 @@ func TestFiltersAndTrashViews(t *testing.T) {
 	if !HasFilter(m.deps.Cfg.FilterFile, FilterPresets[0]) {
 		t.Fatalf("expected first preset to be toggled on")
 	}
-	if !strings.Contains(mf2.View(), "gdrive-sync resync") {
-		t.Fatalf("expected resync reminder in view:\n%s", mf2.View())
+	if !mf2.filterNeedResync || !strings.Contains(mf2.View(), "press 'r' to apply") {
+		t.Fatalf("expected apply prompt in view:\n%s", mf2.View())
+	}
+	next, _ = mf2.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'r'}})
+	if next.(model).state != viewRunning {
+		t.Fatalf("expected 'r' to transition to viewRunning")
 	}
 
 	// Open trash screen and restore a file

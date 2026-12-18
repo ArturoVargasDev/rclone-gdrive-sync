@@ -112,6 +112,13 @@ Edit `~/.config/gdrive-sync/filter.txt` (or toggle common exclusions in `gdrive-
 
 Stops and removes the binary, modules, and `systemd` units while keeping your files in `~/GoogleDrive` and configuration in `~/.config/gdrive-sync/` untouched.
 
+## Troubleshooting
+
+- **First run**: simply run `gdrive-sync` (or `gdrive-sync menu`) to launch the guided setup.
+- **Mass delete protection (`>50%`)**: if intentional, confirm with `gdrive-sync force`.
+- **Expired token / 403 rate limits**: run `gdrive-sync setup` and choose option 2 or 3.
+- **Recover deleted files**: run `gdrive-sync menu` → *Local trash*, or `gdrive-sync trash restore YYYY-MM-DD/path`.
+
 ## Architecture
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module layout, safety invariants, and failure handling.

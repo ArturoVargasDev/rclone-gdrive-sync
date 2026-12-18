@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/ArturoVargasDev/rclone-gdrive-sync/internal/config"
@@ -175,5 +176,76 @@ func TestDryRun(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "Bisync successful") {
 		t.Fatalf("expected dry-run output on stdout, got %q", out.String())
+	}
+}
+
+type syncSafeBuf struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncSafeBuf) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncSafeBuf) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func TestLogsFollowsRotation(t *testing.T) {
+	s, _, _, _ := newTestSyncer(t, true)
+	var out syncSafeBuf
+	s.Stdout = &out
+
+	_ = os.MkdirAll(filepath.Dir(s.Cfg.LogFile), 0o755)
+	_ = os.WriteFile(s.Cfg.LogFile, []byte("before\n"), 0o644)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- s.Logs(ctx)
+	}()
+
+	// Wait briefly for initial read, then atomically replace log file
+	deadline := make(chan struct{})
+	go func() {
+		for range 40 {
+			if strings.Contains(out.String(), "before") {
+				close(deadline)
+				return
+			}
+			_, _ = os.Stat(s.Cfg.LogFile)
+			// 20ms sleep via context timeout
+			c, cxl := context.WithTimeout(ctx, 20e6)
+			<-c.Done()
+			cxl()
+		}
+		close(deadline)
+	}()
+	<-deadline
+
+	tmp := s.Cfg.LogFile + ".tmp"
+	_ = os.WriteFile(tmp, []byte("after-rotate\n"), 0o644)
+	_ = os.Rename(tmp, s.Cfg.LogFile)
+
+	for range 40 {
+		if strings.Contains(out.String(), "after-rotate") {
+			break
+		}
+		c, cxl := context.WithTimeout(ctx, 50e6)
+		<-c.Done()
+		cxl()
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("Logs returned error: %v", err)
+	}
+	got := out.String()
+	if !strings.Contains(got, "before") || !strings.Contains(got, "after-rotate") {
+		t.Fatalf("expected both pre- and post-rotation lines, got %q", got)
 	}
 }

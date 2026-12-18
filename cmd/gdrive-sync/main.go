@@ -22,7 +22,7 @@ import (
 	"github.com/ArturoVargasDev/rclone-gdrive-sync/internal/tui"
 )
 
-var Version = "2.1.0"
+var Version = "2.1.1"
 
 func printHelp() {
 	if i18n.Current() == i18n.ES {
@@ -83,6 +83,11 @@ func run() int {
 	cmd := "sync"
 	if len(os.Args) > 1 {
 		cmd = os.Args[1]
+	} else if _, serr := os.Stat(cfg.ConfigFile); os.IsNotExist(serr) {
+		if fi, ferr := os.Stdin.Stat(); ferr == nil && (fi.Mode()&os.ModeCharDevice) != 0 {
+			fmt.Println(i18n.T("Primera vez detectada. Abriendo el menú...", "First run detected. Opening menu..."))
+			cmd = "menu"
+		}
 	}
 
 	switch cmd {
