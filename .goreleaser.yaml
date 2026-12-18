@@ -1,0 +1,66 @@
+version: 2
+
+project_name: rclone-gdrive-sync
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: gdrive-sync
+    main: ./cmd/gdrive-sync
+    binary: gdrive-sync
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w -X main.Version={{.Version}}
+
+archives:
+  - id: tarball
+    formats:
+      - tar.gz
+    name_template: "rclone-gdrive-sync-{{ .Version }}-{{ .Os }}-{{ .Arch }}"
+    files:
+      - README.md
+      - README.es.md
+      - LICENSE
+      - CHANGELOG.md
+      - install.sh
+      - uninstall.sh
+      - config/*
+      - systemd/*
+
+nfpms:
+  - id: packages
+    package_name: rclone-gdrive-sync
+    file_name_template: "rclone-gdrive-sync_{{ .Version }}_{{ .Arch }}"
+    vendor: ArturoVargasDev
+    homepage: https://github.com/ArturoVargasDev/rclone-gdrive-sync
+    maintainer: ArturoVargasDev
+    description: Safety-first two-way Google Drive sync for Linux using rclone bisync + systemd
+    license: MIT
+    formats:
+      - deb
+      - rpm
+    dependencies:
+      - rclone
+      - systemd
+    recommends:
+      - libnotify-bin
+    contents:
+      - src: packaging/systemd/gdrive-sync.service
+        dst: /usr/lib/systemd/user/gdrive-sync.service
+      - src: systemd/gdrive-sync.timer
+        dst: /usr/lib/systemd/user/gdrive-sync.timer
+      - src: config/config.conf.example
+        dst: /usr/share/doc/rclone-gdrive-sync/config.conf.example
+      - src: config/filter.txt.example
+        dst: /usr/share/doc/rclone-gdrive-sync/filter.txt.example
+
+checksum:
+  name_template: "SHA256SUMS"

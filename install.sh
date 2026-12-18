@@ -3,16 +3,17 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIN_DIR="$HOME/.local/bin"
-LIB_DIR="$HOME/.local/lib/gdrive-sync"
+OLD_LIB_DIR="$HOME/.local/lib/gdrive-sync"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/gdrive-sync"
 SYSTEMD_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 LOCAL_DIR="$HOME/GoogleDrive"
+VERSION="2.0.0"
 
-echo "=== Instalador de rclone-gdrive-sync ==="
+echo "=== Instalador de rclone-gdrive-sync v${VERSION} ==="
 
 # 1. Verificar dependencias obligatorias
 missing=()
-for cmd in rclone flock systemctl; do
+for cmd in rclone systemctl; do
     if ! command -v "$cmd" &>/dev/null; then
         missing+=("$cmd")
     fi
@@ -21,9 +22,9 @@ done
 if [[ ${#missing[@]} -gt 0 ]]; then
     echo "Faltan dependencias requeridas: ${missing[*]}"
     echo "Instálalas según tu distribución:"
-    echo "  Arch / CachyOS : sudo pacman -S rclone util-linux systemd"
-    echo "  Ubuntu / Debian: sudo apt install rclone util-linux systemd"
-    echo "  Fedora         : sudo dnf install rclone util-linux systemd"
+    echo "  Arch / CachyOS : sudo pacman -S rclone systemd"
+    echo "  Ubuntu / Debian: sudo apt install rclone systemd"
+    echo "  Fedora         : sudo dnf install rclone systemd"
     exit 1
 fi
 
@@ -40,21 +41,36 @@ elif (( rclone_major < 1 || (rclone_major == 1 && rclone_minor < 68) )); then
     exit 1
 fi
 
-for opt in curl notify-send; do
-    if ! command -v "$opt" &>/dev/null; then
-        echo "Aviso: dependencia opcional no encontrada ($opt). Algunas funciones (chequeo de red / notificaciones) se omitirán."
-    fi
-done
+if ! command -v notify-send &>/dev/null; then
+    echo "Aviso: notify-send no encontrado (opcional: notificaciones de escritorio)."
+fi
 
-# 2. Instalar binario
+# 2. Instalar o compilar binario estático
 mkdir -p "$BIN_DIR"
-cp "$REPO_DIR/bin/gdrive-sync" "$BIN_DIR/gdrive-sync"
-chmod +x "$BIN_DIR/gdrive-sync"
-echo "[OK] Binario instalado en $BIN_DIR/gdrive-sync"
+if [[ -f "$REPO_DIR/gdrive-sync" && -x "$REPO_DIR/gdrive-sync" ]]; then
+    cp "$REPO_DIR/gdrive-sync" "$BIN_DIR/gdrive-sync"
+    chmod +x "$BIN_DIR/gdrive-sync"
+    echo "[OK] Binario precompilado instalado en $BIN_DIR/gdrive-sync"
+else
+    if ! command -v go &>/dev/null; then
+        echo "Error: no hay binario precompilado ni 'go' instalado para compilar." >&2
+        echo "Instala Go o descarga un binario desde GitHub Releases." >&2
+        exit 1
+    fi
+    (
+        cd "$REPO_DIR"
+        CGO_ENABLED=0 go build -ldflags "-s -w -X main.Version=${VERSION}" -o "$BIN_DIR/gdrive-sync.tmp.$$" ./cmd/gdrive-sync
+    )
+    mv -f "$BIN_DIR/gdrive-sync.tmp.$$" "$BIN_DIR/gdrive-sync"
+    chmod +x "$BIN_DIR/gdrive-sync"
+    echo "[OK] Binario compilado e instalado en $BIN_DIR/gdrive-sync"
+fi
 
-mkdir -p "$LIB_DIR"
-cp "$REPO_DIR"/lib/*.sh "$LIB_DIR/"
-echo "[OK] Módulos instalados en $LIB_DIR"
+# Limpiar módulos Bash heredados de v1.x si existían
+if [[ -d "$OLD_LIB_DIR" ]]; then
+    rm -rf "$OLD_LIB_DIR"
+    echo "[OK] Módulos antiguos eliminados ($OLD_LIB_DIR)"
+fi
 
 # 3. Instalar configuración (sin sobreescribir si ya existe)
 mkdir -p "$CONFIG_DIR"
@@ -76,13 +92,12 @@ fi
 mkdir -p "$SYSTEMD_DIR"
 cp "$REPO_DIR/systemd/gdrive-sync.service" "$SYSTEMD_DIR/gdrive-sync.service"
 cp "$REPO_DIR/systemd/gdrive-sync.timer" "$SYSTEMD_DIR/gdrive-sync.timer"
-systemctl --user daemon-reload
-echo "[OK] Unidades systemd instaladas y recargadas"
+systemctl --user daemon-reload 2>/dev/null || true
+echo "[OK] Unidades systemd instaladas"
 
 # 5. Preparar carpeta local y archivo centinela
 if [[ -f "$CONFIG_DIR/config.conf" ]]; then
-    # Respetar LOCAL_DIR si el usuario ya lo personalizó
-    configured_dir="$(bash -c 'source "$1" >/dev/null 2>&1; printf %s "${LOCAL_DIR:-}"' _ "$CONFIG_DIR/config.conf")"
+    configured_dir="$(bash -c 'source "$1" >/dev/null 2>&1; printf %s "${LOCAL_DIR:-}"' _ "$CONFIG_DIR/config.conf" || true)"
     if [[ -n "$configured_dir" ]]; then
         LOCAL_DIR="$configured_dir"
     fi
@@ -99,16 +114,10 @@ cat << 'EOF'
 
 === Siguientes pasos ===
 1. Asegúrate de que ~/.local/bin esté en tu PATH.
-2. Configura tu remote en rclone llamado "gdrive" (recomendado usar tu propio client_id):
-     rclone config
-3. Sube el archivo centinela a tu remote (obligatorio para --check-access):
-     rclone copyto ~/GoogleDrive/RCLONE_TEST gdrive:RCLONE_TEST
-4. Ejecuta la primera sincronización manual:
-     gdrive-sync
-5. Activa el timer automático cada 15 minutos:
-     systemctl --user enable --now gdrive-sync.timer
-6. (Opcional) Mantener el timer activo sin sesión gráfica:
-     sudo loginctl enable-linger "$USER"
+2. Ejecuta el asistente interactivo (o abre 'gdrive-sync menu'):
+     gdrive-sync setup
+3. Verifica que todo esté listo:
+     gdrive-sync doctor
 EOF
 
 case ":$PATH:" in

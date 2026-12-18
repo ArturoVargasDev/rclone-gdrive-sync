@@ -2,6 +2,19 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [SemVer](https://semver.org/lang/es/).
 
+## [2.0.0]
+
+### Añadido
+- Reescritura completa a **Go** como un único binario estático (`CGO_ENABLED=0`), retrocompatible con `config.conf`, `filter.txt` y `bisync_workdir` de `v1.x`.
+- **TUI moderno con Bubble Tea** (`gdrive-sync menu`): navegación con flechas, spinner en vivo, visor de resultados scrollable, checkboxes interactivos para `filter.txt` y selector de papelera local.
+- `gdrive-sync doctor --json`: salida estructurada en JSON para monitoreo o scripts.
+- Parseo nativo de `rclone --use-json-log` para clasificación exacta de errores.
+- Empaquetado automatizado con GoReleaser (`.deb`, `.rpm`, `.tar.gz`, `SHA256SUMS` para `linux/amd64` y `linux/arm64`) y receta `packaging/aur/PKGBUILD`.
+
+### Cambiado
+- Eliminadas las dependencias externas de `flock`, `curl` y utilidades GNU/coreutils (`syscall.Flock` y `net/http` nativos).
+- `install.sh` instala un binario precompilado o compila desde fuente con Go.
+
 ## [1.2.0]
 
 ### Añadido

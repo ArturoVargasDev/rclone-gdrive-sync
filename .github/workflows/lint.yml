@@ -2,27 +2,49 @@ name: Lint and Test
 
 on:
   push:
-    branches: [main]
+    branches: [main, v2-go]
   pull_request:
     branches: [main]
 
 jobs:
-  lint-and-test:
+  go-test:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Bash syntax check
-        run: bash -n bin/gdrive-sync lib/*.sh install.sh uninstall.sh tests/run_tests.sh
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
 
-      - name: ShellCheck
-        run: shellcheck -x bin/gdrive-sync lib/*.sh install.sh uninstall.sh tests/run_tests.sh
+      - name: Vet and test
+        run: |
+          go vet ./...
+          go test -race -v ./...
 
-      - name: Run tests
-        run: ./tests/run_tests.sh
+      - name: Build static binary
+        run: CGO_ENABLED=0 go build -ldflags "-s -w -X main.Version=ci" -o gdrive-sync ./cmd/gdrive-sync
+
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gdrive-sync-linux-amd64
+          path: gdrive-sync
+
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Bash syntax and ShellCheck
+        run: |
+          bash -n install.sh uninstall.sh
+          shellcheck -x install.sh uninstall.sh
 
   multi-distro:
+    needs: go-test
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -30,26 +52,30 @@ jobs:
         include:
           - distro: ubuntu-24.04
             image: ubuntu:24.04
-            prep: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq bash util-linux coreutils findutils grep sed git ca-certificates >/dev/null
+            prep: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ca-certificates >/dev/null
           - distro: debian-bookworm
             image: debian:bookworm-slim
-            prep: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq bash util-linux coreutils findutils grep sed git ca-certificates >/dev/null
+            prep: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ca-certificates >/dev/null
           - distro: fedora-41
             image: fedora:41
-            prep: dnf install -y -q bash util-linux coreutils findutils grep sed git >/dev/null
+            prep: dnf install -y -q bash >/dev/null
           - distro: archlinux
             image: archlinux:base
-            prep: pacman -Sy --noconfirm --quiet bash util-linux coreutils findutils grep sed git >/dev/null
+            prep: pacman -Sy --noconfirm --quiet bash >/dev/null
     container:
       image: ${{ matrix.image }}
     steps:
-      - name: Install minimal runtime dependencies
+      - name: Install minimal runtime packages
         run: ${{ matrix.prep }}
 
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Download binary artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: gdrive-sync-linux-amd64
 
-      - name: Run syntax check and test suite
+      - name: Verify static binary in container
         run: |
-          bash -n bin/gdrive-sync lib/*.sh install.sh uninstall.sh tests/run_tests.sh
-          ./tests/run_tests.sh
+          chmod +x ./gdrive-sync
+          ./gdrive-sync --version
+          ./gdrive-sync help >/dev/null
+          LANG=en_US.UTF-8 ./gdrive-sync doctor --json >/dev/null || true

@@ -21,19 +21,30 @@ Built to fill the gap of free, stable Google Drive clients on Linux without risk
 ## Requirements
 
 - `rclone` (`>= 1.68` for `--recover` and `--resilient`)
-- `util-linux` (`flock`)
 - `systemd` (user session)
-- Optional: `curl` (connectivity check) and `libnotify` (`notify-send`)
+- Optional: `libnotify` (`notify-send` for desktop notifications) and `go >= 1.24` (only if building from source)
 
 ## Installation
 
+### Option A — Package / Binary (GitHub Releases)
+Download the `.deb`, `.rpm`, or `.tar.gz` for `amd64` / `arm64` from [Releases](https://github.com/ArturoVargasDev/rclone-gdrive-sync/releases):
+
+```bash
+# Debian / Ubuntu
+sudo apt install ./rclone-gdrive-sync_*_amd64.deb
+
+# Fedora
+sudo dnf install ./rclone-gdrive-sync_*_x86_64.rpm
+```
+
+### Option B — From source
 ```bash
 git clone https://github.com/ArturoVargasDev/rclone-gdrive-sync.git
 cd rclone-gdrive-sync
 ./install.sh
 ```
 
-The installer copies the binary to `~/.local/bin/gdrive-sync`, its modules to `~/.local/lib/gdrive-sync/`, config templates to `~/.config/gdrive-sync/` (without overwriting existing files), and user units to `~/.config/systemd/user/`.
+Compiles a single static Go binary to `~/.local/bin/gdrive-sync`, copies config templates to `~/.config/gdrive-sync/` (without overwriting existing files), and installs user units to `~/.config/systemd/user/`.
 
 ## Configure Google Drive (100% free, no credit card)
 
@@ -68,7 +79,7 @@ Using `rclone`'s shared `client_id` often triggers `403 RATE_LIMIT_EXCEEDED` err
 gdrive-sync menu      # Interactive terminal menu (setup, doctor, sync, trash, exclusions...)
 gdrive-sync setup     # Wizard: local folder, Google Drive remote (custom client_id), sentinel & timer
 gdrive-sync           # Run incremental sync immediately
-gdrive-sync doctor    # Read-only check (dependencies, config, remote, sentinel, systemd)
+gdrive-sync doctor    # Read-only check (dependencies, config, remote, sentinel, systemd; supports --json)
 gdrive-sync dry-run   # Simulate sync without modifying files
 gdrive-sync trash list                        # List files in local trash
 gdrive-sync trash restore YYYY-MM-DD/path     # Restore a file (pass --force to overwrite)

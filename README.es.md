@@ -21,19 +21,30 @@ Pensado para cubrir la falta de clientes gratuitos y estables en Linux sin perde
 ## Requisitos
 
 - `rclone` (`>= 1.68` para `--recover` y `--resilient`)
-- `util-linux` (`flock`)
 - `systemd` (sesión de usuario)
-- Opcionales: `curl` (chequeo de conectividad) y `libnotify` (`notify-send`)
+- Opcionales: `libnotify` (`notify-send` para notificaciones) y `go >= 1.24` (solo si compilas desde fuente)
 
 ## Instalación
 
+### Opción A — Paquete / Binario (GitHub Releases)
+Descarga el `.deb`, `.rpm` o `.tar.gz` para `amd64` / `arm64` desde [Releases](https://github.com/ArturoVargasDev/rclone-gdrive-sync/releases):
+
+```bash
+# Debian / Ubuntu
+sudo apt install ./rclone-gdrive-sync_*_amd64.deb
+
+# Fedora
+sudo dnf install ./rclone-gdrive-sync_*_x86_64.rpm
+```
+
+### Opción B — Desde código fuente
 ```bash
 git clone https://github.com/ArturoVargasDev/rclone-gdrive-sync.git
 cd rclone-gdrive-sync
 ./install.sh
 ```
 
-El instalador copia el binario a `~/.local/bin/gdrive-sync`, sus módulos a `~/.local/lib/gdrive-sync/`, las configuraciones a `~/.config/gdrive-sync/` (sin sobreescribir si ya existen) y las unidades a `~/.config/systemd/user/`.
+Compila un único binario estático en Go a `~/.local/bin/gdrive-sync`, copia las configuraciones a `~/.config/gdrive-sync/` (sin sobreescribir si ya existen) y las unidades a `~/.config/systemd/user/`.
 
 ## Configurar Google Drive (100% gratis, sin tarjeta)
 
@@ -68,7 +79,7 @@ Usar el `client_id` compartido de `rclone` suele provocar errores `403 RATE_LIMI
 gdrive-sync menu      # Menú interactivo en terminal (setup, doctor, sync, papelera, exclusiones...)
 gdrive-sync setup     # Asistente: carpeta local, remote de Google Drive (client_id propio), centinela y timer
 gdrive-sync           # Sincronización manual inmediata
-gdrive-sync doctor    # Diagnóstico de solo lectura (dependencias, config, remote, centinela, systemd)
+gdrive-sync doctor    # Diagnóstico de solo lectura (dependencias, config, remote, centinela, systemd; soporta --json)
 gdrive-sync dry-run   # Simula la sincronización sin modificar archivos
 gdrive-sync trash list                        # Lista los archivos de la papelera local
 gdrive-sync trash restore AAAA-MM-DD/ruta     # Restaura un archivo (usa --force para sobreescribir)

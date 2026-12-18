@@ -1,0 +1,29 @@
+# Maintainer: ArturoVargasDev <https://github.com/ArturoVargasDev/rclone-gdrive-sync>
+pkgname=rclone-gdrive-sync
+pkgver=2.0.0
+pkgrel=1
+pkgdesc="Safety-first two-way Google Drive sync for Linux using rclone bisync + systemd"
+arch=('x86_64' 'aarch64')
+url="https://github.com/ArturoVargasDev/rclone-gdrive-sync"
+license=('MIT')
+depends=('rclone>=1.68' 'systemd')
+makedepends=('go')
+optdepends=('libnotify: desktop notifications')
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "${pkgname}-${pkgver}"
+  export CGO_ENABLED=0
+  go build -trimpath -ldflags "-s -w -X main.Version=${pkgver}" -o gdrive-sync ./cmd/gdrive-sync
+}
+
+package() {
+  cd "${pkgname}-${pkgver}"
+  install -Dm755 gdrive-sync "${pkgdir}/usr/bin/gdrive-sync"
+  install -Dm644 packaging/systemd/gdrive-sync.service "${pkgdir}/usr/lib/systemd/user/gdrive-sync.service"
+  install -Dm644 systemd/gdrive-sync.timer "${pkgdir}/usr/lib/systemd/user/gdrive-sync.timer"
+  install -Dm644 config/config.conf.example "${pkgdir}/usr/share/doc/${pkgname}/config.conf.example"
+  install -Dm644 config/filter.txt.example "${pkgdir}/usr/share/doc/${pkgname}/filter.txt.example"
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}
