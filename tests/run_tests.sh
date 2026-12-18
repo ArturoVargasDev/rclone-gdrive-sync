@@ -31,6 +31,14 @@ assert_calls_contain() { # descripcion patron
     if grep -qE -- "$2" "$T/mock/rclone.calls" 2>/dev/null; then ok "$1"; else ko "$1 (no se encontró '$2' en las llamadas a rclone)"; fi
 }
 
+assert_out_contains() { # descripcion patron  (busca en stdout+stderr de la última ejecución)
+    if cat "$T/stdout" "$T/stderr" 2>/dev/null | grep -qE -- "$2"; then ok "$1"; else ko "$1 (no se encontró '$2' en la salida)"; fi
+}
+
+assert_out_lacks() { # descripcion patron
+    if cat "$T/stdout" "$T/stderr" 2>/dev/null | grep -qE -- "$2"; then ko "$1 (se encontró '$2' en la salida)"; else ok "$1"; fi
+}
+
 assert_calls_lack() { # descripcion patron
     if grep -qE -- "$2" "$T/mock/rclone.calls" 2>/dev/null; then ko "$1 (se encontró '$2' en las llamadas a rclone)"; else ok "$1"; fi
 }
@@ -45,6 +53,23 @@ setup_env() {
     cat > "$T/mock/bin/rclone" <<'MOCK'
 #!/usr/bin/env bash
 echo "$*" >> "$MOCK_DIR/rclone.calls"
+case "${1:-}" in
+    version) echo "rclone v${MOCK_RCLONE_VERSION:-1.74.0}"; exit 0 ;;
+    listremotes) [[ -n "${MOCK_NO_REMOTE:-}" ]] || echo "gdrive:"; exit 0 ;;
+    config)
+        if [[ "${2:-}" == "show" ]]; then
+            echo "[gdrive]"; echo "type = drive"
+            [[ -n "${MOCK_NO_CLIENT_ID:-}" ]] || echo "client_id = id-propio.apps.googleusercontent.com"
+            echo "client_secret = s3cr3t-value"
+            echo "token = {\"access_token\":\"tok3n-value\"}"
+            exit 0
+        fi
+        exit 0 ;;
+    about) exit "${MOCK_ABOUT_EXIT:-0}" ;;
+    lsf)
+        if [[ -n "${MOCK_NO_SENTINEL:-}" ]]; then exit 3; fi
+        echo "RCLONE_TEST"; exit 0 ;;
+esac
 lf=""; resync=false
 args=("$@")
 for ((i = 0; i < ${#args[@]}; i++)); do
@@ -88,11 +113,16 @@ run_sync() {
         MOCK_ERR="${MOCK_ERR:-}" \
         MOCK_EXIT="${MOCK_EXIT:-0}" \
         MOCK_RESYNC_EXIT="${MOCK_RESYNC_EXIT:-0}" \
+        MOCK_RCLONE_VERSION="${MOCK_RCLONE_VERSION:-1.74.0}" \
+        MOCK_NO_REMOTE="${MOCK_NO_REMOTE:-}" \
+        MOCK_NO_CLIENT_ID="${MOCK_NO_CLIENT_ID:-}" \
+        MOCK_ABOUT_EXIT="${MOCK_ABOUT_EXIT:-0}" \
+        MOCK_NO_SENTINEL="${MOCK_NO_SENTINEL:-}" \
         bash "$SCRIPT" "$@" > "$T/stdout" 2> "$T/stderr" || RC=$?
 }
 
 reset_mock_vars() {
-    unset MOCK_ERR MOCK_EXIT MOCK_RESYNC_EXIT
+    unset MOCK_ERR MOCK_EXIT MOCK_RESYNC_EXIT MOCK_RCLONE_VERSION MOCK_NO_REMOTE MOCK_NO_CLIENT_ID MOCK_ABOUT_EXIT MOCK_NO_SENTINEL
 }
 
 # Simula un estado previo de bisync (evita la lógica de primera corrida).
@@ -201,6 +231,88 @@ run_sync
 assert_eq "config vacía sincroniza con 0" 0 "$RC"
 assert_calls_lack "vacío omite --drive-export-formats" "--drive-export-formats"
 assert_calls_lack "vacío omite --drive-chunk-size" "--drive-chunk-size"
+
+echo "== 9. version =="
+reset_mock_vars
+setup_env t9
+run_sync --version
+assert_eq "--version sale con 0" 0 "$RC"
+assert_out_contains "muestra la versión" "^gdrive-sync [0-9]+\\.[0-9]+\\.[0-9]+$"
+
+echo "== 10. dry-run =="
+reset_mock_vars
+setup_env t10; with_prior_state
+run_sync dry-run
+assert_eq "dry-run sale con 0" 0 "$RC"
+assert_calls_contain "pasa --dry-run a rclone bisync" "bisync .*--dry-run"
+assert_calls_lack "dry-run no ejecuta --resync" "--resync"
+
+echo "== 11. doctor =="
+reset_mock_vars
+setup_env t11a
+run_sync doctor
+assert_eq "entorno sano sale con 0" 0 "$RC"
+assert_out_contains "entorno sano reporta 0 fallos" "0 fallos críticos"
+assert_out_lacks "doctor no imprime secretos" "s3cr3t-value|tok3n-value"
+assert_calls_lack "doctor no ejecuta bisync" "bisync"
+
+setup_env t11b
+MOCK_NO_SENTINEL=1 run_sync doctor
+assert_eq "falta RCLONE_TEST remoto sale con 1" 1 "$RC"
+assert_out_contains "falta RCLONE_TEST remoto muestra [FAIL]" "\\[FAIL\\].*RCLONE_TEST"
+
+setup_env t11c
+MOCK_RCLONE_VERSION="1.60.1" run_sync doctor
+assert_eq "rclone antiguo sale con 1" 1 "$RC"
+assert_out_contains "rclone antiguo muestra [FAIL]" "\\[FAIL\\].*demasiado antiguo"
+
+setup_env t11d
+MOCK_NO_CLIENT_ID=1 run_sync doctor
+assert_eq "sin client_id propio sale con 0" 0 "$RC"
+assert_out_contains "sin client_id propio muestra [WARN]" "\\[WARN\\].*client_id compartido"
+assert_out_lacks "sin client_id no imprime secretos" "s3cr3t-value|tok3n-value"
+
+setup_env t11e
+MOCK_NO_REMOTE=1 run_sync doctor
+assert_eq "remote inexistente sale con 1" 1 "$RC"
+
+setup_env t11f; echo 'REMOTE="gdrive"' > "$T/config/gdrive-sync/config.conf"
+run_sync doctor
+assert_eq "config inválida sale con 1" 1 "$RC"
+assert_out_contains "config inválida muestra [FAIL]" "\\[FAIL\\].*REMOTE"
+
+echo "== 12. trash =="
+reset_mock_vars
+setup_env t12a
+run_sync trash list
+assert_eq "papelera vacía sale con 0" 0 "$RC"
+assert_out_contains "papelera vacía muestra aviso" "vacía"
+
+setup_env t12b
+TRASH="$T/home/.local/share/rclone/trash"
+mkdir -p "$TRASH/2026-12-01/docs"; echo "contenido" > "$TRASH/2026-12-01/docs/nota.txt"
+run_sync trash list
+assert_eq "trash list sale con 0" 0 "$RC"
+assert_out_contains "trash list muestra el archivo" "^2026-12-01/docs/nota.txt$"
+
+run_sync trash restore 2026-12-01/docs/nota.txt
+assert_eq "restore sale con 0" 0 "$RC"
+[[ "$(cat "$T/home/GoogleDrive/docs/nota.txt" 2>/dev/null)" == "contenido" ]] && ok "restore deja el archivo en LOCAL_DIR" || ko "restore no dejó el archivo en LOCAL_DIR"
+[[ ! -e "$TRASH/2026-12-01/docs/nota.txt" ]] && ok "restore retira el archivo de la papelera" || ko "restore no retiró el archivo de la papelera"
+
+echo "contenido" > "$TRASH/2026-12-01/docs/nota.txt"; echo "version local" > "$T/home/GoogleDrive/docs/nota.txt"
+run_sync trash restore 2026-12-01/docs/nota.txt
+assert_eq "restore no sobreescribe sin --force (exit 1)" 1 "$RC"
+[[ "$(cat "$T/home/GoogleDrive/docs/nota.txt")" == "version local" ]] && ok "archivo local intacto sin --force" || ko "archivo local fue modificado sin --force"
+run_sync trash restore 2026-12-01/docs/nota.txt --force
+assert_eq "restore --force sale con 0" 0 "$RC"
+[[ "$(cat "$T/home/GoogleDrive/docs/nota.txt")" == "contenido" ]] && ok "--force sobreescribe" || ko "--force no sobreescribió"
+
+for bad in "../evil" "2026-12-01/../../evil" "/etc/passwd" "2026-12-01/docs/../../x" "nota.txt" "2026-12-01"; do
+    run_sync trash restore "$bad"
+    assert_eq "restore rechaza ruta inválida '$bad'" 1 "$RC"
+done
+[[ ! -e "$T/home/evil" && ! -e "$T/evil" ]] && ok "no se escribió fuera de LOCAL_DIR" || ko "se escribió fuera de LOCAL_DIR"
 
 cleanup_bg
 echo

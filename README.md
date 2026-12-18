@@ -28,7 +28,7 @@ cd rclone-gdrive-sync
 ./install.sh
 ```
 
-El instalador copia el binario a `~/.local/bin/gdrive-sync`, las configuraciones a `~/.config/gdrive-sync/` (sin sobreescribir si ya existen) y las unidades a `~/.config/systemd/user/`.
+El instalador copia el binario a `~/.local/bin/gdrive-sync`, sus módulos a `~/.local/lib/gdrive-sync/`, las configuraciones a `~/.config/gdrive-sync/` (sin sobreescribir si ya existen) y las unidades a `~/.config/systemd/user/`.
 
 ## Configurar Google Drive (100% gratis, sin tarjeta)
 
@@ -67,6 +67,11 @@ Usar el `client_id` compartido de `rclone` suele provocar errores `403 RATE_LIMI
 
 ```bash
 gdrive-sync           # Sincronización manual inmediata
+gdrive-sync doctor    # Diagnóstico de solo lectura (dependencias, config, remote, centinela, systemd)
+gdrive-sync dry-run   # Simula la sincronización sin modificar archivos
+gdrive-sync trash list                        # Lista los archivos de la papelera local
+gdrive-sync trash restore AAAA-MM-DD/ruta     # Restaura un archivo (usa --force para sobreescribir)
+gdrive-sync version   # Muestra la versión
 gdrive-sync status    # Estado del timer y últimas líneas del log
 gdrive-sync pause     # Pausa la sincronización automática
 gdrive-sync resume    # Reactiva la sincronización automática

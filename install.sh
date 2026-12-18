@@ -3,6 +3,7 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BIN_DIR="$HOME/.local/bin"
+LIB_DIR="$HOME/.local/lib/gdrive-sync"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/gdrive-sync"
 SYSTEMD_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 LOCAL_DIR="$HOME/GoogleDrive"
@@ -50,6 +51,10 @@ mkdir -p "$BIN_DIR"
 cp "$REPO_DIR/bin/gdrive-sync" "$BIN_DIR/gdrive-sync"
 chmod +x "$BIN_DIR/gdrive-sync"
 echo "[OK] Binario instalado en $BIN_DIR/gdrive-sync"
+
+mkdir -p "$LIB_DIR"
+cp "$REPO_DIR"/lib/*.sh "$LIB_DIR/"
+echo "[OK] Módulos instalados en $LIB_DIR"
 
 # 3. Instalar configuración (sin sobreescribir si ya existe)
 mkdir -p "$CONFIG_DIR"
