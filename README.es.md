@@ -9,6 +9,8 @@ Sincronización bidireccional gratuita, confiable y blindada entre Linux y Googl
 
 Pensado para cubrir la falta de clientes gratuitos y estables en Linux sin perder archivos por errores de red, límites de cuota o borrados accidentales. Incluye asistente de configuración automatizado (`setup`), diagnóstico (`doctor`), menú interactivo en terminal (`menu`) e interfaz bilingüe automática (español / inglés).
 
+![Demo de gdrive-sync](docs/demo.gif)
+
 ## Características de seguridad
 
 - **Papelera local automática (`--backup-dir1`)**: los archivos borrados desde el remoto se mueven a `~/.local/share/rclone/trash/YYYY-MM-DD` y se conservan 30 días antes de purgarse. Se pueden listar y restaurar con `gdrive-sync trash`.

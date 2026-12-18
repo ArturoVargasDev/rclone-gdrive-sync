@@ -9,6 +9,8 @@ Free, reliable, safety-first two-way sync between Linux and Google Drive (or oth
 
 Built to fill the gap of free, stable Google Drive clients on Linux without risking data loss from network drops, API rate limits, or accidental deletes. Includes an automated setup wizard (`setup`), read-only diagnostics (`doctor`), a terminal menu (`menu`), and automatic bilingual output (English / Spanish).
 
+![gdrive-sync demo](docs/demo.gif)
+
 ## Safety features
 
 - **Automatic local trash (`--backup-dir1`)**: files deleted from the remote are moved to `~/.local/share/rclone/trash/YYYY-MM-DD` and kept for 30 days before purging. List and restore them with `gdrive-sync trash`.
