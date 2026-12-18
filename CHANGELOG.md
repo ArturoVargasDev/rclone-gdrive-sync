@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [SemVer](https://semver.org/lang/es/).
 
+## [2.1.0]
+
+### Añadido
+- **Sincronización selectiva de carpetas de Drive en el TUI** (`gdrive-sync menu` → *Carpetas de Drive* o `gdrive-sync folders`): lista carpetas existentes en Google Drive, permite marcar/desmarcar con `Space`, crear carpetas nuevas con `n` (`rclone mkdir`), volver a *"Todo Mi unidad"* con `a`, y aplicar con `--resync` (`r`).
+- Mantiene automáticamente `+ /RCLONE_TEST` al inicio y `- *` al final en `filter.txt` sin perder exclusiones personalizadas.
+
+### Corregido
+- `.goreleaser.yaml`: `recommends` específico por formato (`libnotify-bin` para `.deb`, `libnotify` para `.rpm`).
+- `README.md` / `README.es.md`: corregido el nombre del paquete RPM a `_amd64.rpm`.
+
 ## [2.0.0]
 
 ### Añadido

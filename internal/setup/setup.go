@@ -303,6 +303,9 @@ func RunCLI(ctx context.Context, cfg *config.Config, runner rclone.Runner, sysd 
 			}
 		}
 	}
+	_, _ = fmt.Fprintf(out, "\n%s\n  gdrive-sync folders\n",
+		i18n.T("¿Quieres sincronizar solo algunas carpetas (en vez de todo Mi unidad)? Ejecuta:",
+			"Want to sync only specific folders instead of full My Drive? Run:"))
 	return nil
 }
 

@@ -34,7 +34,7 @@ Download the `.deb`, `.rpm`, or `.tar.gz` for `amd64` / `arm64` from [Releases](
 sudo apt install ./rclone-gdrive-sync_*_amd64.deb
 
 # Fedora
-sudo dnf install ./rclone-gdrive-sync_*_x86_64.rpm
+sudo dnf install ./rclone-gdrive-sync_*_amd64.rpm
 ```
 
 ### Option B — From source
@@ -81,6 +81,7 @@ gdrive-sync setup     # Wizard: local folder, Google Drive remote (custom client
 gdrive-sync           # Run incremental sync immediately
 gdrive-sync doctor    # Read-only check (dependencies, config, remote, sentinel, systemd; supports --json)
 gdrive-sync dry-run   # Simulate sync without modifying files
+gdrive-sync folders   # Choose specific Drive folders to sync (selective sync TUI)
 gdrive-sync trash list                        # List files in local trash
 gdrive-sync trash restore YYYY-MM-DD/path     # Restore a file (pass --force to overwrite)
 gdrive-sync version   # Show version

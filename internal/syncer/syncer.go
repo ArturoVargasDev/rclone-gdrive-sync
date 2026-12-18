@@ -213,6 +213,35 @@ func (s *Syncer) DryRun(ctx context.Context) error {
 	return err
 }
 
+// ResyncNow runs --resync without an interactive stdin prompt (used by the TUI after
+// changing selective folders), safely pausing and restoring the systemd timer.
+func (s *Syncer) ResyncNow(ctx context.Context) error {
+	if err := s.Cfg.Validate(); err != nil {
+		return err
+	}
+	if _, err := s.Rclone.LookPath(); err != nil {
+		return err
+	}
+	if s.Systemd.IsActive(s.Cfg.TimerUnit) {
+		_ = s.Systemd.Stop(s.Cfg.TimerUnit)
+		defer func() {
+			_ = s.Systemd.Start(s.Cfg.TimerUnit)
+		}()
+	}
+	lk, err := s.prepare(true)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lk.Release() }()
+
+	online, err := s.preflight(ctx, true)
+	if err != nil || !online {
+		return err
+	}
+	_, err = s.runBisync(ctx, "resync", s.Stdout)
+	return err
+}
+
 func (s *Syncer) ManualOverride(ctx context.Context, mode string, in io.Reader) error {
 	if err := s.Cfg.Validate(); err != nil {
 		return err

@@ -50,8 +50,13 @@ nfpms:
     dependencies:
       - rclone
       - systemd
-    recommends:
-      - libnotify-bin
+    overrides:
+      deb:
+        recommends:
+          - libnotify-bin
+      rpm:
+        recommends:
+          - libnotify
     contents:
       - src: packaging/systemd/gdrive-sync.service
         dst: /usr/lib/systemd/user/gdrive-sync.service

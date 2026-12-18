@@ -10,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/ArturoVargasDev/rclone-gdrive-sync/internal/config"
+	"github.com/ArturoVargasDev/rclone-gdrive-sync/internal/folders"
 	"github.com/ArturoVargasDev/rclone-gdrive-sync/internal/i18n"
 )
 
@@ -34,7 +35,7 @@ func newTestModel(t *testing.T) model {
 	return newModel(context.Background(), Deps{
 		Cfg:     cfg,
 		Systemd: fakeSysd{active: true},
-		Version: "2.0.0-dev",
+		Version: "2.1.0",
 	})
 }
 
@@ -91,6 +92,46 @@ func TestFiltersAndTrashViews(t *testing.T) {
 	mt2 := next.(model)
 	if len(mt2.trashItems) != 0 {
 		t.Fatalf("expected trash item to be restored and removed from list")
+	}
+}
+
+func TestFoldersViewToggleSaveAndCreate(t *testing.T) {
+	m := newTestModel(t)
+	next, _ := m.Update(foldersLoadedMsg{
+		dirs:     []string{"Docs", "Videos"},
+		selected: map[string]bool{},
+	})
+	mf := next.(model)
+	if mf.state != viewFolders {
+		t.Fatalf("expected viewFolders, got %v", mf.state)
+	}
+
+	// Toggle first folder ("Docs") and save
+	next, _ = mf.Update(tea.KeyMsg{Type: tea.KeySpace})
+	mf = next.(model)
+	next, _ = mf.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
+	mf = next.(model)
+	if !mf.folderNeedResync {
+		t.Fatalf("expected folderNeedResync=true after saving")
+	}
+
+	sel, items, err := folders.ReadSelection(m.deps.Cfg.FilterFile)
+	if err != nil || !sel || len(items) != 1 || items[0] != "Docs" {
+		t.Fatalf("unexpected filter.txt selection: sel=%v items=%v err=%v", sel, items, err)
+	}
+
+	// Inline folder creation result marks new folder
+	next, _ = mf.Update(folderCreatedMsg{name: "Projects"})
+	mf = next.(model)
+	if !mf.folderSelected["Projects"] || !mf.folderSelective {
+		t.Fatalf("expected newly created folder to be selected")
+	}
+
+	// 'a' resets to full My Drive mode
+	next, _ = mf.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
+	mf = next.(model)
+	if mf.folderSelective {
+		t.Fatalf("expected selective=false after pressing 'a'")
 	}
 }
 

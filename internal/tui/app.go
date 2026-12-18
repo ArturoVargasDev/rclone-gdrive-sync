@@ -8,11 +8,13 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/bubbles/spinner"
+	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/ArturoVargasDev/rclone-gdrive-sync/internal/config"
 	"github.com/ArturoVargasDev/rclone-gdrive-sync/internal/doctor"
+	"github.com/ArturoVargasDev/rclone-gdrive-sync/internal/folders"
 	"github.com/ArturoVargasDev/rclone-gdrive-sync/internal/i18n"
 	"github.com/ArturoVargasDev/rclone-gdrive-sync/internal/logrot"
 	"github.com/ArturoVargasDev/rclone-gdrive-sync/internal/notify"
@@ -31,6 +33,7 @@ const (
 	viewOutput
 	viewTrash
 	viewFilters
+	viewFolders
 )
 
 type actionID int
@@ -44,6 +47,7 @@ const (
 	actStatus
 	actTrash
 	actFilters
+	actFolders
 )
 
 type Deps struct {
@@ -66,17 +70,28 @@ type taskDoneMsg struct {
 	err   error
 }
 
-type setupRequestMsg struct{}
+type foldersLoadedMsg struct {
+	dirs      []string
+	selective bool
+	selected  map[string]bool
+	err       error
+}
+
+type folderCreatedMsg struct {
+	name string
+	err  error
+}
 
 type model struct {
 	ctx  context.Context
 	deps Deps
 
-	state       viewState
-	cursor      int
-	items       []menuItem
-	timerActive bool
-	needSetup   bool
+	state          viewState
+	standalonePick bool
+	cursor         int
+	items          []menuItem
+	timerActive    bool
+	needSetup      bool
 
 	spinner      spinner.Model
 	runningTitle string
@@ -93,6 +108,15 @@ type model struct {
 
 	filterCursor int
 	filterMsg    string
+
+	folderDirs       []string
+	folderSelected   map[string]bool
+	folderSelective  bool
+	folderCursor     int
+	folderCreating   bool
+	folderInput      textinput.Model
+	folderMsg        string
+	folderNeedResync bool
 }
 
 func newModel(ctx context.Context, deps Deps) model {
@@ -100,12 +124,18 @@ func newModel(ctx context.Context, deps Deps) model {
 	sp.Spinner = spinner.Dot
 	sp.Style = lipgloss.NewStyle().Foreground(lipgloss.Color("39"))
 
+	ti := textinput.New()
+	ti.Placeholder = i18n.T("NombreDeCarpeta", "FolderName")
+	ti.CharLimit = 128
+
 	m := model{
-		ctx:     ctx,
-		deps:    deps,
-		state:   viewMenu,
-		spinner: sp,
-		height:  24,
+		ctx:            ctx,
+		deps:           deps,
+		state:          viewMenu,
+		spinner:        sp,
+		height:         24,
+		folderSelected: make(map[string]bool),
+		folderInput:    ti,
 	}
 	m.items = []menuItem{
 		{actSetup, 0, func() string { return i18n.T("Asistente inicial (setup)", "Setup wizard (setup)") }},
@@ -119,6 +149,7 @@ func newModel(ctx context.Context, deps Deps) model {
 			return i18n.T("Reanudar automático", "Resume auto-sync")
 		}},
 		{actStatus, 1, func() string { return i18n.T("Estado y logs (status)", "Status & logs (status)") }},
+		{actFolders, 2, func() string { return i18n.T("Carpetas de Drive (selectivo)", "Drive folders (selective)") }},
 		{actTrash, 2, func() string { return i18n.T("Papelera local (trash)", "Local trash (trash)") }},
 		{actFilters, 2, func() string { return i18n.T("Exclusiones (filter.txt)", "Exclusions (filter.txt)") }},
 	}
@@ -133,6 +164,9 @@ func (m *model) refreshTimer() {
 }
 
 func (m model) Init() tea.Cmd {
+	if m.standalonePick {
+		return tea.Batch(m.spinner.Tick, m.loadFoldersCmd())
+	}
 	return m.spinner.Tick
 }
 
@@ -147,6 +181,45 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.spinner, cmd = m.spinner.Update(msg)
 			return m, cmd
 		}
+		return m, nil
+	case foldersLoadedMsg:
+		m.state = viewFolders
+		m.folderCursor = 0
+		m.folderCreating = false
+		m.folderNeedResync = false
+		if msg.err != nil {
+			m.folderMsg = styleBadgeErr.Render("Error: ") + msg.err.Error()
+			m.folderDirs = nil
+			return m, nil
+		}
+		m.folderDirs = msg.dirs
+		m.folderSelective = msg.selective
+		m.folderSelected = msg.selected
+		if len(msg.dirs) == 0 {
+			m.folderMsg = styleBadgeWarn.Render(i18n.T("No hay carpetas aún en Drive. Pulsa 'n' para crear una.", "No folders in Drive yet. Press 'n' to create one."))
+		} else {
+			m.folderMsg = ""
+		}
+		return m, nil
+	case folderCreatedMsg:
+		m.state = viewFolders
+		if msg.err != nil {
+			m.folderMsg = styleBadgeErr.Render("Error: ") + msg.err.Error()
+			return m, nil
+		}
+		m.folderSelected[msg.name] = true
+		m.folderSelective = true
+		found := false
+		for _, d := range m.folderDirs {
+			if d == msg.name {
+				found = true
+				break
+			}
+		}
+		if !found {
+			m.folderDirs = append(m.folderDirs, msg.name)
+		}
+		m.folderMsg = styleBadgeOK.Render(i18n.T("Carpeta creada y marcada: ", "Folder created & selected: ")) + msg.name
 		return m, nil
 	case taskDoneMsg:
 		m.state = viewOutput
@@ -174,6 +247,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateTrash(msg)
 		case viewFilters:
 			return m.updateFilters(msg)
+		case viewFolders:
+			return m.updateFolders(msg)
 		}
 	}
 	return m, nil
@@ -206,6 +281,10 @@ func (m model) triggerAction(id actionID) (tea.Model, tea.Cmd) {
 	case actSetup:
 		m.needSetup = true
 		return m, tea.Quit
+	case actFolders:
+		m.state = viewRunning
+		m.runningTitle = i18n.T("Consultando carpetas de Google Drive...", "Listing Google Drive folders...")
+		return m, tea.Batch(m.spinner.Tick, m.loadFoldersCmd())
 	case actTrash:
 		items, _ := trash.List(m.deps.Cfg.TrashBase)
 		m.trashItems = items
@@ -246,6 +325,42 @@ func (m model) triggerAction(id actionID) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m model) loadFoldersCmd() tea.Cmd {
+	return func() tea.Msg {
+		dirs, err := folders.ListRemote(m.ctx, m.deps.Rclone, m.deps.Cfg.Remote)
+		if err != nil {
+			return foldersLoadedMsg{err: err}
+		}
+		sel, items, rerr := folders.ReadSelection(m.deps.Cfg.FilterFile)
+		if rerr != nil {
+			return foldersLoadedMsg{err: rerr}
+		}
+		selected := make(map[string]bool)
+		for _, it := range items {
+			selected[it] = true
+			// Keep previously selected folders visible even if not in ListRemote.
+			found := false
+			for _, d := range dirs {
+				if d == it {
+					found = true
+					break
+				}
+			}
+			if !found {
+				dirs = append(dirs, it)
+			}
+		}
+		return foldersLoadedMsg{dirs: dirs, selective: sel, selected: selected}
+	}
+}
+
+func (m model) createFolderCmd(name string) tea.Cmd {
+	return func() tea.Msg {
+		created, err := folders.CreateRemote(m.ctx, m.deps.Rclone, m.deps.Cfg.Remote, name)
+		return folderCreatedMsg{name: created, err: err}
+	}
+}
+
 func (m model) runDoctorCmd() tea.Cmd {
 	return func() tea.Msg {
 		var buf bytes.Buffer
@@ -284,6 +399,8 @@ func (m model) runSyncCmd(op string) tea.Cmd {
 			err = s.Sync(m.ctx)
 		case "dry-run":
 			err = s.DryRun(m.ctx)
+		case "resync":
+			err = s.ResyncNow(m.ctx)
 		case "status":
 			err = s.Status()
 		case "pause":
@@ -305,6 +422,9 @@ func (m model) runSyncCmd(op string) tea.Cmd {
 func (m model) updateOutput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc", "q", "enter":
+		if m.standalonePick {
+			return m, tea.Quit
+		}
 		m.state = viewMenu
 	case "up", "k":
 		if m.scroll > 0 {
@@ -376,6 +496,95 @@ func (m model) updateFilters(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m model) updateFolders(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.folderCreating {
+		switch msg.String() {
+		case "esc":
+			m.folderCreating = false
+			m.folderInput.SetValue("")
+			return m, nil
+		case "enter":
+			name := strings.TrimSpace(m.folderInput.Value())
+			m.folderCreating = false
+			m.folderInput.SetValue("")
+			if name == "" {
+				return m, nil
+			}
+			m.state = viewRunning
+			m.runningTitle = i18n.T("Creando carpeta en Google Drive...", "Creating folder in Google Drive...")
+			return m, tea.Batch(m.spinner.Tick, m.createFolderCmd(name))
+		default:
+			var cmd tea.Cmd
+			m.folderInput, cmd = m.folderInput.Update(msg)
+			return m, cmd
+		}
+	}
+
+	switch msg.String() {
+	case "esc", "q":
+		if m.standalonePick {
+			return m, tea.Quit
+		}
+		m.state = viewMenu
+	case "up", "k":
+		if m.folderCursor > 0 {
+			m.folderCursor--
+		}
+	case "down", "j":
+		if m.folderCursor < len(m.folderDirs)-1 {
+			m.folderCursor++
+		}
+	case " ", "enter":
+		if len(m.folderDirs) == 0 {
+			return m, nil
+		}
+		name := m.folderDirs[m.folderCursor]
+		m.folderSelective = true
+		m.folderSelected[name] = !m.folderSelected[name]
+		m.folderNeedResync = false
+		m.folderMsg = ""
+	case "a":
+		m.folderSelective = false
+		for k := range m.folderSelected {
+			delete(m.folderSelected, k)
+		}
+		m.folderNeedResync = false
+		m.folderMsg = styleBadgeWarn.Render(i18n.T("Modo: todo \"Mi unidad\". Pulsa 's' para guardar.", "Mode: full \"My Drive\". Press 's' to save."))
+	case "n":
+		m.folderCreating = true
+		m.folderInput.SetValue("")
+		m.folderInput.Focus()
+		return m, textinput.Blink
+	case "s":
+		var chosen []string
+		for _, d := range m.folderDirs {
+			if m.folderSelected[d] {
+				chosen = append(chosen, d)
+			}
+		}
+		if m.folderSelective && len(chosen) == 0 {
+			m.folderMsg = styleBadgeErr.Render(i18n.T("Marca al menos 1 carpeta o pulsa 'a' para sincronizar todo.", "Select at least 1 folder or press 'a' for full sync."))
+			return m, nil
+		}
+		if err := folders.WriteSelection(m.deps.Cfg.FilterFile, m.folderSelective, chosen); err != nil {
+			m.folderMsg = styleBadgeErr.Render("Error: ") + err.Error()
+			return m, nil
+		}
+		m.folderNeedResync = true
+		m.folderMsg = styleBadgeOK.Render(i18n.T("Guardado en filter.txt. ", "Saved to filter.txt. ")) +
+			i18n.T("Las carpetas desmarcadas NO se borran de Drive ni de tu PC. Pulsa 'r' para aplicar con --resync.",
+				"Unchecked folders are NOT deleted from Drive or your PC. Press 'r' to apply with --resync.")
+	case "r":
+		if m.folderNeedResync {
+			m.folderNeedResync = false
+			m.state = viewRunning
+			m.runningTitle = i18n.T("Aplicando nueva selección (--resync)...", "Applying new selection (--resync)...")
+			return m, tea.Batch(m.spinner.Tick, m.runSyncCmd("resync"))
+		}
+	}
+	return m, nil
+}
+
 func (m model) View() string {
 	switch m.state {
 	case viewRunning:
@@ -386,6 +595,8 @@ func (m model) View() string {
 		return m.viewTrashScreen()
 	case viewFilters:
 		return m.viewFiltersScreen()
+	case viewFolders:
+		return m.viewFoldersScreen()
 	default:
 		return m.viewMenuScreen()
 	}
@@ -507,6 +718,47 @@ func (m model) viewFiltersScreen() string {
 	return b.String()
 }
 
+func (m model) viewFoldersScreen() string {
+	var b strings.Builder
+	modeLabel := styleBadgeOK.Render(i18n.T("Todo \"Mi unidad\"", "Full \"My Drive\""))
+	if m.folderSelective {
+		modeLabel = styleBadgeWarn.Render(i18n.T("Selectivo", "Selective"))
+	}
+	b.WriteString(fmt.Sprintf("\n  %s  [%s]\n\n",
+		styleTitle.Render(i18n.T("Carpetas de Google Drive", "Google Drive folders")), modeLabel))
+
+	if len(m.folderDirs) == 0 {
+		b.WriteString("  " + styleSubtle.Render(i18n.T("(Sin carpetas en el remoto)", "(No folders on remote)")) + "\n")
+	} else {
+		for i, dir := range m.folderDirs {
+			mark := "[ ]"
+			if !m.folderSelective || m.folderSelected[dir] {
+				mark = styleBadgeOK.Render("[x]")
+			}
+			if i == m.folderCursor {
+				b.WriteString(fmt.Sprintf("  %s %s %s/\n", styleSelected.Render("▸"), mark, styleSelected.Render(dir)))
+			} else {
+				b.WriteString(fmt.Sprintf("    %s %s/\n", mark, styleNormal.Render(dir)))
+			}
+		}
+	}
+
+	if m.folderCreating {
+		b.WriteString("\n  " + i18n.T("Nueva carpeta: ", "New folder: ") + m.folderInput.View() + "\n")
+		b.WriteString("  " + styleSubtle.Render(i18n.T("Enter crear · Esc cancelar", "Enter create · Esc cancel")) + "\n")
+		return b.String()
+	}
+
+	if m.folderMsg != "" {
+		b.WriteString("\n  " + m.folderMsg + "\n")
+	}
+	b.WriteString("\n  " + styleSubtle.Render(i18n.T(
+		"↑/↓ mover · Space marcar · n nueva · a todo · s guardar · r resync · Esc volver",
+		"↑/↓ move · Space toggle · n new · a all · s save · r resync · Esc back",
+	)) + "\n")
+	return b.String()
+}
+
 // Run launches the interactive Bubble Tea menu, handing control cleanly to setup when chosen.
 func Run(ctx context.Context, deps Deps) error {
 	for {
@@ -528,4 +780,15 @@ func Run(ctx context.Context, deps Deps) error {
 		var dummy string
 		_, _ = fmt.Scanln(&dummy)
 	}
+}
+
+// RunFolderPicker opens the selective Drive folder picker directly.
+func RunFolderPicker(ctx context.Context, deps Deps) error {
+	m := newModel(ctx, deps)
+	m.standalonePick = true
+	m.state = viewRunning
+	m.runningTitle = i18n.T("Consultando carpetas de Google Drive...", "Listing Google Drive folders...")
+	p := tea.NewProgram(m)
+	_, err := p.Run()
+	return err
 }

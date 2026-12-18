@@ -22,7 +22,7 @@ import (
 	"github.com/ArturoVargasDev/rclone-gdrive-sync/internal/tui"
 )
 
-var Version = "2.0.0"
+var Version = "2.1.0"
 
 func printHelp() {
 	if i18n.Current() == i18n.ES {
@@ -40,6 +40,7 @@ Comandos:
   logs        Muestra el log en tiempo real
   force       Confirma manualmente un borrado/cambio masivo (>50%) con --force
   resync      Ejecuta un --resync manual pausando el timer de forma segura
+  folders     Elige qué carpetas de Google Drive sincronizar (TUI selectivo)
   trash       Gestiona la papelera local (list | restore <AAAA-MM-DD/ruta> [--force])
   version     Muestra la versión
   help        Muestra esta ayuda
@@ -60,6 +61,7 @@ Commands:
   logs        Follow log output in real time
   force       Confirm mass delete/change (>50%) manually with --force
   resync      Run manual --resync safely pausing the timer
+  folders     Choose which Google Drive folders to sync (selective TUI)
   trash       Manage local trash (list | restore <YYYY-MM-DD/path> [--force])
   version     Show version
   help        Show this help
@@ -116,6 +118,19 @@ func run() int {
 		return runTrash(cfg, os.Args[2:])
 	case "setup":
 		if err := setup.RunCLI(ctx, cfg, runner, sysd, Version, os.Stdin, os.Stdout, os.Stderr); err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			return 1
+		}
+		return 0
+	case "folders":
+		err = tui.RunFolderPicker(ctx, tui.Deps{
+			Cfg:     cfg,
+			Rclone:  runner,
+			Systemd: sysd,
+			Online:  func(c context.Context) bool { return netcheck.Online(c, netcheck.DefaultURL, 5*time.Second) },
+			Version: Version,
+		})
+		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 			return 1
 		}
