@@ -3,12 +3,15 @@ package syncer
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/ArturoVargasDev/rclone-gdrive-sync/internal/config"
@@ -83,6 +86,34 @@ func (s *Syncer) postLockPrepare() {
 		s.Logger.Log("INFO", i18n.T("Log rotado", "Log rotated"))
 	}
 	_ = logrot.PruneTrash(s.Cfg.TrashBase, s.Cfg.TrashRetentionDays)
+	s.cleanStaleRcloneLocks()
+}
+
+func (s *Syncer) cleanStaleRcloneLocks() {
+	matches, _ := filepath.Glob(filepath.Join(s.Cfg.WorkDir, "*.lck"))
+	for _, p := range matches {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		var info struct {
+			PID string `json:"PID"`
+		}
+		if err := json.Unmarshal(data, &info); err != nil {
+			continue
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(info.PID))
+		if err != nil || pid <= 0 {
+			continue
+		}
+		if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+			_ = os.Remove(p)
+			s.Logger.Log("INFO", fmt.Sprintf(
+				i18n.T("Lock huérfano eliminado (PID %d ya no existe): %s", "Removed stale lockfile (PID %d no longer exists): %s"),
+				pid, filepath.Base(p),
+			))
+		}
+	}
 }
 
 func (s *Syncer) preflight(ctx context.Context, checkNet bool) (online bool, err error) {
@@ -147,6 +178,14 @@ func (s *Syncer) Sync(ctx context.Context) error {
 	if err == nil {
 		return nil
 	}
+	if s.Stderr != nil {
+		for _, ev := range events {
+			lvl := strings.ToLower(ev.Level)
+			if lvl == "error" || lvl == "notice" || lvl == "critical" {
+				_, _ = fmt.Fprintln(s.Stderr, ev.FormatHuman())
+			}
+		}
+	}
 
 	switch rclone.ClassifyFailure(events) {
 	case rclone.FailTooManyDeletes:
@@ -168,6 +207,13 @@ func (s *Syncer) Sync(ctx context.Context) error {
 		s.Notifier.Send(notify.Critical,
 			i18n.T("Google Drive Sync abortado", "Google Drive Sync aborted"),
 			i18n.T("Falló el chequeo de RCLONE_TEST. Verifica que exista en ambos lados.", "RCLONE_TEST check failed. Ensure it exists on both sides."),
+		)
+		return err
+	case rclone.FailPriorLock:
+		s.Logger.Log("ERROR", i18n.T("Existe un bloqueo previo de bisync en curso o interrumpido. Revisa el log.", "A prior bisync lockfile is still active or was interrupted. Check the log."))
+		s.Notifier.Send(notify.Critical,
+			i18n.T("Google Drive Sync bloqueado", "Google Drive Sync locked"),
+			i18n.T("Bloqueo previo de rclone bisync detectado. Revisa ", "Prior rclone bisync lockfile found. Check ")+s.Cfg.LogFile,
 		)
 		return err
 	default:

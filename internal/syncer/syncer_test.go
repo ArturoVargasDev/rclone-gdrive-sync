@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -247,5 +248,22 @@ func TestLogsFollowsRotation(t *testing.T) {
 	got := out.String()
 	if !strings.Contains(got, "before") || !strings.Contains(got, "after-rotate") {
 		t.Fatalf("expected both pre- and post-rotation lines, got %q", got)
+	}
+}
+
+func TestCleanStaleRcloneLock(t *testing.T) {
+	s, _, _, _ := newTestSyncer(t, true)
+	deadLck := filepath.Join(s.Cfg.WorkDir, "dead.lck")
+	liveLck := filepath.Join(s.Cfg.WorkDir, "live.lck")
+	_ = os.WriteFile(deadLck, []byte(`{"PID":"9999999"}`), 0o644)
+	_ = os.WriteFile(liveLck, []byte(`{"PID":"`+strconv.Itoa(os.Getpid())+`"}`), 0o644)
+
+	s.cleanStaleRcloneLocks()
+
+	if _, err := os.Stat(deadLck); !os.IsNotExist(err) {
+		t.Fatalf("expected dead-PID lockfile to be removed")
+	}
+	if _, err := os.Stat(liveLck); err != nil {
+		t.Fatalf("expected live-PID lockfile to remain: %v", err)
 	}
 }
