@@ -7,3 +7,6 @@ filter.txt
 RCLONE_TEST
 .env
 .DS_Store
+/gdrive-sync
+/dist/
+*.out
