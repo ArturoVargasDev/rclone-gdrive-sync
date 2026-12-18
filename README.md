@@ -39,7 +39,13 @@ sudo apt install ./rclone-gdrive-sync_*_amd64.deb
 sudo dnf install ./rclone-gdrive-sync_*_amd64.rpm
 ```
 
-### Option B — From source
+### Option B — Arch / CachyOS (PKGBUILD)
+```bash
+git clone https://github.com/ArturoVargasDev/rclone-gdrive-sync.git
+cd rclone-gdrive-sync/packaging/aur && makepkg -si
+```
+
+### Option C — From source
 ```bash
 git clone https://github.com/ArturoVargasDev/rclone-gdrive-sync.git
 cd rclone-gdrive-sync

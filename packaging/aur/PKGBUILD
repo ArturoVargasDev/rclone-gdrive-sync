@@ -10,7 +10,7 @@ depends=('rclone>=1.68' 'systemd')
 makedepends=('go')
 optdepends=('libnotify: desktop notifications')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('f7bce05ea0c3e32aa202a9d70a082402461b9b9aee3f7652ef91d9432b3da092')
 
 build() {
   cd "${pkgname}-${pkgver}"
