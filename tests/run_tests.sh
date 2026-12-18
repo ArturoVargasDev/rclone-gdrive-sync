@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+# Suite de pruebas para bin/gdrive-sync usando mocks de rclone, systemctl, curl y notify-send.
+# Sin dependencias externas (solo bash, flock y coreutils).
+set -uo pipefail
+
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT="$REPO_DIR/bin/gdrive-sync"
+ROOT="$(mktemp -d)"
+trap 'rm -rf "$ROOT"' EXIT
+
+PASS=0
+FAIL=0
+BG_PIDS=()
+
+cleanup_bg() {
+    local pid
+    for pid in "${BG_PIDS[@]:-}"; do
+        [[ -n "$pid" ]] && kill "$pid" 2>/dev/null
+    done
+    BG_PIDS=()
+}
+
+ok() { PASS=$((PASS + 1)); echo "  ok   - $1"; }
+ko() { FAIL=$((FAIL + 1)); echo "  FAIL - $1"; }
+
+assert_eq() { # descripcion esperado obtenido
+    if [[ "$2" == "$3" ]]; then ok "$1"; else ko "$1 (esperado '$2', obtenido '$3')"; fi
+}
+
+assert_calls_contain() { # descripcion patron
+    if grep -qE -- "$2" "$T/mock/rclone.calls" 2>/dev/null; then ok "$1"; else ko "$1 (no se encontró '$2' en las llamadas a rclone)"; fi
+}
+
+assert_calls_lack() { # descripcion patron
+    if grep -qE -- "$2" "$T/mock/rclone.calls" 2>/dev/null; then ko "$1 (se encontró '$2' en las llamadas a rclone)"; else ok "$1"; fi
+}
+
+# Crea un entorno aislado ($T) con mocks y configuración válida.
+setup_env() {
+    cleanup_bg
+    T="$ROOT/$1"
+    rm -rf "$T"
+    mkdir -p "$T/mock/bin" "$T/home/GoogleDrive" "$T/config/gdrive-sync" "$T/run"
+
+    cat > "$T/mock/bin/rclone" <<'MOCK'
+#!/usr/bin/env bash
+echo "$*" >> "$MOCK_DIR/rclone.calls"
+lf=""; resync=false
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+    [[ "${args[i]}" == "--log-file" ]] && lf="${args[i+1]}"
+    [[ "${args[i]}" == "--resync" ]] && resync=true
+done
+if $resync; then exit "${MOCK_RESYNC_EXIT:-0}"; fi
+if [[ -n "${MOCK_ERR:-}" && -n "$lf" ]]; then echo "$MOCK_ERR" >> "$lf"; fi
+exit "${MOCK_EXIT:-0}"
+MOCK
+
+    cat > "$T/mock/bin/systemctl" <<'MOCK'
+#!/usr/bin/env bash
+echo "$*" >> "$MOCK_DIR/systemctl.calls"
+case "$*" in
+    *is-active*) [[ -f "$MOCK_DIR/timer_active" ]]; exit $? ;;
+    *" stop "*)  rm -f "$MOCK_DIR/timer_active" ;;
+    *" start "*) touch "$MOCK_DIR/timer_active" ;;
+esac
+exit 0
+MOCK
+
+    printf '#!/usr/bin/env bash\nexit 0\n' > "$T/mock/bin/curl"
+    printf '#!/usr/bin/env bash\nexit 0\n' > "$T/mock/bin/notify-send"
+    chmod +x "$T"/mock/bin/*
+
+    echo "- *.tmp" > "$T/config/gdrive-sync/filter.txt"
+    echo "sentinel" > "$T/home/GoogleDrive/RCLONE_TEST"
+    : > "$T/config/gdrive-sync/config.conf"
+}
+
+# Ejecuta gdrive-sync en el entorno aislado. Uso: run_sync [args...]; resultado en $RC.
+run_sync() {
+    RC=0
+    env -i \
+        PATH="$T/mock/bin:/usr/bin:/bin" \
+        HOME="$T/home" \
+        XDG_CONFIG_HOME="$T/config" \
+        XDG_RUNTIME_DIR="$T/run" \
+        MOCK_DIR="$T/mock" \
+        MOCK_ERR="${MOCK_ERR:-}" \
+        MOCK_EXIT="${MOCK_EXIT:-0}" \
+        MOCK_RESYNC_EXIT="${MOCK_RESYNC_EXIT:-0}" \
+        bash "$SCRIPT" "$@" > "$T/stdout" 2> "$T/stderr" || RC=$?
+}
+
+reset_mock_vars() {
+    unset MOCK_ERR MOCK_EXIT MOCK_RESYNC_EXIT
+}
+
+# Simula un estado previo de bisync (evita la lógica de primera corrida).
+with_prior_state() {
+    mkdir -p "$T/home/.local/share/rclone/bisync_workdir"
+    touch "$T/home/.local/share/rclone/bisync_workdir/test.path1.lst"
+}
+
+echo "== 1. Validación de config.conf inválido =="
+reset_mock_vars
+setup_env t1a; echo 'REMOTE="gdrive"' > "$T/config/gdrive-sync/config.conf"
+run_sync; assert_eq "REMOTE sin ':' falla" 1 "$RC"; assert_calls_lack "no invoca rclone (REMOTE)" "bisync"
+
+setup_env t1b; echo 'TRASH_BASE="/"' > "$T/config/gdrive-sync/config.conf"
+run_sync; assert_eq "TRASH_BASE='/' falla" 1 "$RC"; assert_calls_lack "no invoca rclone (TRASH_BASE=/)" "bisync"
+
+setup_env t1c; echo "TRASH_BASE=\"$T/home/\"" > "$T/config/gdrive-sync/config.conf"
+run_sync; assert_eq "TRASH_BASE=\$HOME falla" 1 "$RC"
+
+setup_env t1d; echo 'TRASH_RETENTION_DAYS="abc"' > "$T/config/gdrive-sync/config.conf"
+run_sync; assert_eq "TRASH_RETENTION_DAYS no numérico falla" 1 "$RC"
+
+setup_env t1e; echo 'TRANSFERS="0"' > "$T/config/gdrive-sync/config.conf"
+run_sync; assert_eq "TRANSFERS=0 falla" 1 "$RC"
+
+echo "== 2. Bloqueo concurrente =="
+reset_mock_vars
+setup_env t2; with_prior_state
+( exec 9> "$T/run/rclone-gdrive.lock"; flock 9; sleep 10 ) &
+BG_PIDS+=("$!")
+sleep 0.5
+run_sync
+assert_eq "segunda instancia sale con 0" 0 "$RC"
+assert_calls_lack "no invoca rclone con lock ocupado" "bisync"
+cleanup_bg
+
+echo "== 3. too many deletes =="
+reset_mock_vars
+setup_env t3; with_prior_state
+MOCK_EXIT=1 MOCK_ERR="ERROR : Bisync aborted: too many deletes" run_sync
+assert_eq "aborta con exit 1" 1 "$RC"
+assert_calls_lack "no ejecuta --resync" "--resync"
+
+echo "== 4. Error de cuota (403/429) =="
+reset_mock_vars
+for msg in "googleapi: Error 403: Rate Limit Exceeded, rateLimitExceeded" "Error 429: Too Many Requests"; do
+    setup_env t4  # WORKDIR vacío a propósito
+    MOCK_EXIT=1 MOCK_ERR="$msg" run_sync
+    assert_eq "cuota ('$msg') aborta con exit 1" 1 "$RC"
+    assert_calls_lack "cuota ('$msg') no ejecuta --resync con WORKDIR vacío" "--resync"
+done
+
+echo "== 5. Fallo de centinela =="
+reset_mock_vars
+setup_env t5  # WORKDIR vacío a propósito
+MOCK_EXIT=1 MOCK_ERR="ERROR : Bisync critical error: check-access: access test failed, RCLONE_TEST not found" run_sync
+assert_eq "aborta con exit 1" 1 "$RC"
+assert_calls_lack "no ejecuta --resync con WORKDIR vacío" "--resync"
+
+echo "== 6. Primera corrida =="
+reset_mock_vars
+setup_env t6
+MOCK_EXIT=1 MOCK_ERR="ERROR : Bisync critical error: cannot find prior listings" run_sync
+assert_eq "primera corrida termina con 0" 0 "$RC"
+assert_calls_contain "ejecuta --resync" "--resync"
+
+setup_env t6b; with_prior_state
+MOCK_EXIT=1 MOCK_ERR="ERROR : fallo genérico" run_sync
+assert_eq "fallo genérico con estado previo sale con 1" 1 "$RC"
+assert_calls_lack "fallo genérico con estado previo no ejecuta --resync" "--resync"
+
+echo "== 7. Restauración del timer en force/resync =="
+reset_mock_vars
+setup_env t7a; with_prior_state; touch "$T/mock/timer_active"
+MOCK_EXIT=1 run_sync force <<< y
+assert_eq "force propaga exit 1 de rclone" 1 "$RC"
+assert_calls_contain "force pasa --force a rclone" "--force"
+[[ -f "$T/mock/timer_active" ]] && ok "timer reactivado tras fallo de rclone" || ko "timer NO reactivado tras fallo de rclone"
+
+setup_env t7b; touch "$T/mock/timer_active"; rm -f "$T/home/GoogleDrive/RCLONE_TEST"
+run_sync resync <<< y
+assert_eq "resync sin centinela sale con 1" 1 "$RC"
+[[ -f "$T/mock/timer_active" ]] && ok "timer reactivado tras fallo de preflight" || ko "timer NO reactivado tras fallo de preflight"
+
+setup_env t7c; with_prior_state
+run_sync force <<< y
+assert_eq "force exitoso sale con 0" 0 "$RC"
+if grep -q " stop " "$T/mock/systemctl.calls" 2>/dev/null; then ko "no debe tocar el timer si estaba inactivo"; else ok "no toca el timer si estaba inactivo"; fi
+
+setup_env t7d; with_prior_state; touch "$T/mock/timer_active"
+run_sync force <<< n
+assert_eq "cancelar sale con 0" 0 "$RC"
+assert_calls_lack "cancelar no invoca rclone" "bisync"
+[[ -f "$T/mock/timer_active" ]] && ok "cancelar no apaga el timer" || ko "cancelar apagó el timer"
+
+echo "== 8. Flags de Google Drive opcionales =="
+reset_mock_vars
+setup_env t8a; with_prior_state
+run_sync
+assert_calls_contain "por defecto incluye --drive-export-formats" "--drive-export-formats docx,xlsx,pptx"
+assert_calls_contain "por defecto incluye --drive-chunk-size" "--drive-chunk-size 64M"
+
+setup_env t8b; with_prior_state
+printf 'DRIVE_EXPORT_FORMATS=""\nDRIVE_CHUNK_SIZE=""\n' > "$T/config/gdrive-sync/config.conf"
+run_sync
+assert_eq "config vacía sincroniza con 0" 0 "$RC"
+assert_calls_lack "vacío omite --drive-export-formats" "--drive-export-formats"
+assert_calls_lack "vacío omite --drive-chunk-size" "--drive-chunk-size"
+
+cleanup_bg
+echo
+echo "Resultado: $PASS pasaron, $FAIL fallaron"
+[[ "$FAIL" -eq 0 ]]

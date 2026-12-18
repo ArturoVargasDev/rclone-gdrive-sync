@@ -26,6 +26,19 @@ if [[ ${#missing[@]} -gt 0 ]]; then
     exit 1
 fi
 
+# Versión mínima de rclone (>= 1.68 para --recover y --resilient)
+rclone_ver="$(rclone version 2>/dev/null | head -n 1 | sed -E 's/^rclone v?//')"
+rclone_major="${rclone_ver%%.*}"
+rclone_rest="${rclone_ver#*.}"
+rclone_minor="${rclone_rest%%.*}"
+if ! [[ "$rclone_major" =~ ^[0-9]+$ && "$rclone_minor" =~ ^[0-9]+$ ]]; then
+    echo "Aviso: no se pudo determinar la versión de rclone ('$rclone_ver'). Se requiere >= 1.68."
+elif (( rclone_major < 1 || (rclone_major == 1 && rclone_minor < 68) )); then
+    echo "Error: rclone $rclone_ver es demasiado antiguo (se requiere >= 1.68 para --recover y --resilient)."
+    echo "Actualiza con: curl https://rclone.org/install.sh | sudo bash"
+    exit 1
+fi
+
 for opt in curl notify-send; do
     if ! command -v "$opt" &>/dev/null; then
         echo "Aviso: dependencia opcional no encontrada ($opt). Algunas funciones (chequeo de red / notificaciones) se omitirán."
@@ -62,6 +75,13 @@ systemctl --user daemon-reload
 echo "[OK] Unidades systemd instaladas y recargadas"
 
 # 5. Preparar carpeta local y archivo centinela
+if [[ -f "$CONFIG_DIR/config.conf" ]]; then
+    # Respetar LOCAL_DIR si el usuario ya lo personalizó
+    configured_dir="$(bash -c 'source "$1" >/dev/null 2>&1; printf %s "${LOCAL_DIR:-}"' _ "$CONFIG_DIR/config.conf")"
+    if [[ -n "$configured_dir" ]]; then
+        LOCAL_DIR="$configured_dir"
+    fi
+fi
 mkdir -p "$LOCAL_DIR"
 if [[ ! -f "$LOCAL_DIR/RCLONE_TEST" ]]; then
     echo "# Archivo centinela para rclone bisync --check-access. No borrar." > "$LOCAL_DIR/RCLONE_TEST"
@@ -85,3 +105,11 @@ cat << 'EOF'
 6. (Opcional) Mantener el timer activo sin sesión gráfica:
      sudo loginctl enable-linger "$USER"
 EOF
+
+case ":$PATH:" in
+    *":$BIN_DIR:"*) ;;
+    *)
+        echo
+        echo "AVISO: $BIN_DIR no está en tu PATH. Agrégalo para poder usar 'gdrive-sync'."
+        ;;
+esac

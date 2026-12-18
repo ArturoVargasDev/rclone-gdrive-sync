@@ -1,9 +1,11 @@
 [Unit]
 Description=Sincronización bidireccional de Google Drive con rclone
+Wants=network-online.target
+After=network-online.target
 
 [Service]
 Type=oneshot
 ExecStart=%h/.local/bin/gdrive-sync
 Nice=10
 IOSchedulingClass=idle
-TimeoutStartSec=45min
+TimeoutStartSec=2h

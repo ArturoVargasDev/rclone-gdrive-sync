@@ -1,7 +1,7 @@
 # Exclusiones por defecto para rclone bisync
-- /build/**
-- /node_modules/**
-- /.git/**
+- **/build/**
+- **/node_modules/**
+- **/.git/**
 - **/venv*/**
 - **/.venv/**
 - **/__pycache__/**

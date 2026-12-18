@@ -4,7 +4,7 @@
 # Carpeta local a sincronizar
 LOCAL_DIR="$HOME/GoogleDrive"
 
-# Nombre del remote en rclone (debe terminar en ":")
+# Remote de rclone; debe contener ":". Acepta subrutas (ej. "gdrive:" o "gdrive:Carpeta")
 REMOTE="gdrive:"
 
 # Archivo de registro (logs)
@@ -31,7 +31,8 @@ TPSLIMIT_BURST=8
 TRANSFERS=4
 CHECKERS=8
 
-# Opciones específicas de Google Drive
+# Opciones específicas de Google Drive.
+# Déjalas vacías ("") si usas un remote que no sea Google Drive.
 DRIVE_EXPORT_FORMATS="docx,xlsx,pptx"
 DRIVE_CHUNK_SIZE="64M"
 

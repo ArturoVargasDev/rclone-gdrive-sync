@@ -1,4 +1,4 @@
-name: ShellCheck Lint
+name: Lint and Test
 
 on:
   push:
@@ -7,14 +7,17 @@ on:
     branches: [main]
 
 jobs:
-  shellcheck:
+  lint-and-test:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Run ShellCheck
-        uses: ludeeus/action-shellcheck@master
-        with:
-          scandir: "."
-          additional_files: "bin/gdrive-sync"
+      - name: Bash syntax check
+        run: bash -n bin/gdrive-sync install.sh uninstall.sh tests/run_tests.sh
+
+      - name: ShellCheck
+        run: shellcheck -x bin/gdrive-sync install.sh uninstall.sh tests/run_tests.sh
+
+      - name: Run tests
+        run: ./tests/run_tests.sh

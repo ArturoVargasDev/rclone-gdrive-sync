@@ -11,7 +11,7 @@ Pensado para cubrir la falta de clientes gratuitos y estables en Linux sin perde
 - **Protección contra borrados masivos (`>50%`)**: si mueves o borras más del 50% de los archivos de golpe, `bisync` aborta y te notifica para que lo confirmes manualmente con `gdrive-sync force`.
 - **Sin `--resync` destructivo automático**: solo ejecuta `--resync` en la primera corrida (cuando no existe estado previo). Ante errores de red o cuota (`403`), nunca sobreescribe ni re-descarga archivos borrados.
 - **Resiliencia nativa**: usa `--resilient --recover --max-lock 2h`, chequeo de internet previo, `flock` antes de rotar logs y notificaciones de escritorio (`notify-send`).
-- **Bajo impacto en el sistema**: el servicio `systemd` corre con `Nice=10`, `IOSchedulingClass=idle` y `TimeoutStartSec=45min`.
+- **Bajo impacto en el sistema**: el servicio `systemd` corre con `Nice=10`, `IOSchedulingClass=idle` y `TimeoutStartSec=2h`.
 
 ## Requisitos
 
