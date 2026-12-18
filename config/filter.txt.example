@@ -1,0 +1,12 @@
+# Exclusiones por defecto para rclone bisync
+- /build/**
+- /node_modules/**
+- /.git/**
+- **/venv*/**
+- **/.venv/**
+- **/__pycache__/**
+- *.pyc
+- *.partial
+- **/.Trash-*/**
+- .DS_Store
+- Thumbs.db

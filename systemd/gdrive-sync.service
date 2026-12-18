@@ -1,0 +1,9 @@
+[Unit]
+Description=Sincronización bidireccional de Google Drive con rclone
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/gdrive-sync
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=45min

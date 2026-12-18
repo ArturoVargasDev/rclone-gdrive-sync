@@ -1,0 +1,9 @@
+*.log
+*.tmp
+*.bak
+rclone.conf
+config.conf
+filter.txt
+RCLONE_TEST
+.env
+.DS_Store

@@ -1,0 +1,280 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/gdrive-sync/config.conf"
+if [[ -f "$CONFIG_FILE" ]]; then
+    # shellcheck source=/dev/null
+    source "$CONFIG_FILE"
+fi
+
+# Valores por defecto (pueden sobreescribirse en config.conf)
+LOCAL_DIR="${LOCAL_DIR:-$HOME/GoogleDrive}"
+REMOTE="${REMOTE:-gdrive:}"
+LOG_FILE="${LOG_FILE:-$HOME/.local/share/rclone/gdrive-sync.log}"
+FILTER_FILE="${FILTER_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/gdrive-sync/filter.txt}"
+WORKDIR="${WORKDIR:-$HOME/.local/share/rclone/bisync_workdir}"
+TRASH_BASE="${TRASH_BASE:-$HOME/.local/share/rclone/trash}"
+TRASH_RETENTION_DAYS="${TRASH_RETENTION_DAYS:-30}"
+LOG_MAX_BYTES="${LOG_MAX_BYTES:-5242880}"
+TPSLIMIT="${TPSLIMIT:-8}"
+TPSLIMIT_BURST="${TPSLIMIT_BURST:-8}"
+TRANSFERS="${TRANSFERS:-4}"
+CHECKERS="${CHECKERS:-8}"
+DRIVE_EXPORT_FORMATS="${DRIVE_EXPORT_FORMATS:-docx,xlsx,pptx}"
+DRIVE_CHUNK_SIZE="${DRIVE_CHUNK_SIZE:-64M}"
+ENABLE_NOTIFICATIONS="${ENABLE_NOTIFICATIONS:-true}"
+
+TRASH_DIR="$TRASH_BASE/$(date '+%Y-%m-%d')"
+LOCK_FILE="${XDG_RUNTIME_DIR:-$WORKDIR}/rclone-gdrive.lock"
+TIMER_UNIT="gdrive-sync.timer"
+
+log() {
+    echo "$(date '+%Y/%m/%d %H:%M:%S') $1 : $2" >> "$LOG_FILE"
+}
+
+notify() {
+    if [[ "$ENABLE_NOTIFICATIONS" == "true" ]] && command -v notify-send &>/dev/null; then
+        notify-send -u "$1" -a "Google Drive Sync" "$2" "$3" 2>/dev/null || true
+    fi
+}
+
+build_common_args() {
+    COMMON_ARGS=(
+        --workdir "$WORKDIR"
+        --create-empty-src-dirs
+        --compare size,modtime
+        --fast-list
+        --conflict-resolve newer
+        --conflict-loser num
+        --filter-from "$FILTER_FILE"
+        --drive-export-formats "$DRIVE_EXPORT_FORMATS"
+        --drive-chunk-size "$DRIVE_CHUNK_SIZE"
+        --check-access
+        --resilient
+        --recover
+        --max-lock 2h
+        --backup-dir1 "$TRASH_DIR"
+        --log-level INFO
+        --log-file "$LOG_FILE"
+    )
+}
+
+preflight_checks() {
+    local check_net="${1:-true}"
+
+    for cmd in rclone flock; do
+        if ! command -v "$cmd" &>/dev/null; then
+            log "ERROR" "Comando requerido no encontrado: $cmd"
+            notify critical "Google Drive Sync falló" "Falta el comando requerido: $cmd"
+            exit 1
+        fi
+    done
+
+    if [[ ! -d "$LOCAL_DIR" ]]; then
+        log "ERROR" "No existe el directorio local: $LOCAL_DIR"
+        notify critical "Google Drive Sync falló" "No existe el directorio local: $LOCAL_DIR"
+        exit 1
+    fi
+
+    if [[ ! -f "$LOCAL_DIR/RCLONE_TEST" ]]; then
+        log "ERROR" "Falta el archivo centinela $LOCAL_DIR/RCLONE_TEST; abortando por seguridad."
+        notify critical "Google Drive Sync abortado" "Falta RCLONE_TEST en $LOCAL_DIR"
+        exit 1
+    fi
+
+    if [[ ! -f "$FILTER_FILE" ]]; then
+        log "ERROR" "No existe el archivo de filtros: $FILTER_FILE"
+        notify critical "Google Drive Sync falló" "No existe $FILTER_FILE"
+        exit 1
+    fi
+
+    if [[ "$check_net" == "true" ]] && command -v curl &>/dev/null; then
+        if ! curl -fsS --max-time 5 https://clients3.google.com/generate_204 -o /dev/null; then
+            log "INFO " "Sin conexión a internet, omitiendo corrida."
+            exit 0
+        fi
+    fi
+}
+
+acquire_lock_and_prepare() {
+    mkdir -p "$(dirname "$LOG_FILE")" "$WORKDIR" "$TRASH_BASE"
+
+    exec 9>"$LOCK_FILE"
+    if ! flock -n 9; then
+        log "INFO " "Instancia anterior en ejecución, saliendo."
+        exit 0
+    fi
+
+    if [[ -f "$LOG_FILE" && $(stat -c%s "$LOG_FILE") -gt $LOG_MAX_BYTES ]]; then
+        tail -n 500 "$LOG_FILE" > "${LOG_FILE}.tmp" && mv "${LOG_FILE}.tmp" "$LOG_FILE"
+        log "INFO " "Log rotado"
+    fi
+
+    find "$TRASH_BASE" -mindepth 1 -maxdepth 1 -type d -mtime +"$TRASH_RETENTION_DAYS" -exec rm -rf {} + 2>/dev/null || true
+}
+
+run_bisync_normal() {
+    rclone bisync "$LOCAL_DIR" "$REMOTE" \
+        "${COMMON_ARGS[@]}" \
+        --tpslimit "$TPSLIMIT" --tpslimit-burst "$TPSLIMIT_BURST" \
+        --transfers "$TRANSFERS" --checkers "$CHECKERS"
+}
+
+run_bisync_resync() {
+    log "WARN " "Iniciando --resync."
+    rclone bisync "$LOCAL_DIR" "$REMOTE" \
+        "${COMMON_ARGS[@]}" \
+        --resync \
+        --tpslimit 3 --tpslimit-burst 3 --transfers 2 --checkers 4
+}
+
+cmd_sync() {
+    acquire_lock_and_prepare
+    preflight_checks true
+    build_common_args
+
+    local log_start_line
+    log_start_line=$(wc -l < "$LOG_FILE" 2>/dev/null || echo 0)
+
+    run_bisync_normal
+    local sync_exit=$?
+
+    if [[ $sync_exit -ne 0 ]]; then
+        local run_log
+        run_log=$(tail -n +"$((log_start_line + 1))" "$LOG_FILE" 2>/dev/null || true)
+
+        if grep -q "too many deletes" <<< "$run_log"; then
+            log "ERROR" "Abortado por seguridad (borrado masivo >50%). NO se auto-restaura."
+            notify critical "Google Drive Sync abortado" "Borrado masivo >50% detectado. Usa 'gdrive-sync force' si fue intencional."
+            exit 1
+        elif ! compgen -G "$WORKDIR/*.path1.lst" > /dev/null && ! compgen -G "$WORKDIR/*.path1.lst-err" > /dev/null; then
+            log "WARN " "Sin estado previo. Intentando --resync inicial."
+            run_bisync_resync
+            if [[ $? -ne 0 ]]; then
+                log "ERROR" "--resync inicial también falló."
+                notify critical "Google Drive Sync falló" "Falló el --resync inicial. Revisa el log."
+                exit 1
+            fi
+        elif grep -qE "RATE_LIMIT_EXCEEDED|Error 403" <<< "$run_log"; then
+            log "ERROR" "Límite de cuota de Google API alcanzado (403). Se reintentará en la próxima corrida."
+            notify normal "Google Drive Sync: límite de cuota (403)" "Reintentará en la próxima corrida. Considera crear tu propio client_id."
+            exit 1
+        else
+            log "ERROR" "Bisync falló; no se ejecuta --resync automático para evitar duplicar archivos. Revisar el log."
+            notify critical "Google Drive Sync falló" "Revisa $LOG_FILE"
+            exit 1
+        fi
+    fi
+}
+
+cmd_status() {
+    echo "=== Estado del timer ==="
+    systemctl --user status "$TIMER_UNIT" --no-pager || true
+    echo
+    echo "=== Últimas 15 líneas del log ($LOG_FILE) ==="
+    if [[ -f "$LOG_FILE" ]]; then
+        tail -n 15 "$LOG_FILE"
+    else
+        echo "Aún no existe archivo de log."
+    fi
+}
+
+cmd_pause() {
+    systemctl --user stop "$TIMER_UNIT"
+    echo "Timer pausado ($TIMER_UNIT)."
+}
+
+cmd_resume() {
+    systemctl --user start "$TIMER_UNIT"
+    echo "Timer reactivado ($TIMER_UNIT)."
+}
+
+cmd_logs() {
+    if [[ ! -f "$LOG_FILE" ]]; then
+        echo "No existe el log todavía: $LOG_FILE"
+        exit 1
+    fi
+    tail -f "$LOG_FILE"
+}
+
+cmd_manual_override() {
+    local mode="$1"
+    local confirm=""
+    echo "Se pausará el timer y se ejecutará 'rclone bisync --$mode' de $LOCAL_DIR <-> $REMOTE."
+    read -r -p "¿Continuar? [y/N]: " confirm
+    if [[ ! "$confirm" =~ ^[YySs]$ ]]; then
+        echo "Cancelado."
+        exit 0
+    fi
+
+    local was_active=false
+    if systemctl --user is-active --quiet "$TIMER_UNIT"; then
+        was_active=true
+        systemctl --user stop "$TIMER_UNIT"
+    fi
+
+    acquire_lock_and_prepare
+    preflight_checks true
+    build_common_args
+
+    rclone bisync "$LOCAL_DIR" "$REMOTE" \
+        "${COMMON_ARGS[@]}" \
+        "--$mode" \
+        --tpslimit 3 --tpslimit-burst 3 --transfers 2 --checkers 4
+    local exit_code=$?
+
+    if [[ "$was_active" == "true" ]]; then
+        systemctl --user start "$TIMER_UNIT"
+        echo "Timer reactivado."
+    fi
+
+    exit "$exit_code"
+}
+
+cmd_help() {
+    cat << 'EOF'
+Uso: gdrive-sync [comando]
+
+Comandos:
+  sync      Ejecuta una sincronización incremental (por defecto)
+  status    Muestra el estado del timer de systemd y las últimas líneas del log
+  pause     Pausa el timer automático
+  resume    Reactiva el timer automático
+  logs      Muestra el log en tiempo real (tail -f)
+  force     Confirma manualmente un borrado/cambio masivo (>50%) con --force
+  resync    Ejecuta un --resync manual pausando el timer de forma segura
+  help      Muestra esta ayuda
+EOF
+}
+
+case "${1:-sync}" in
+    sync)
+        cmd_sync
+        ;;
+    status)
+        cmd_status
+        ;;
+    pause)
+        cmd_pause
+        ;;
+    resume)
+        cmd_resume
+        ;;
+    logs)
+        cmd_logs
+        ;;
+    force)
+        cmd_manual_override "force"
+        ;;
+    resync)
+        cmd_manual_override "resync"
+        ;;
+    help|-h|--help)
+        cmd_help
+        ;;
+    *)
+        echo "Comando desconocido: $1" >&2
+        cmd_help >&2
+        exit 1
+        ;;
+esac

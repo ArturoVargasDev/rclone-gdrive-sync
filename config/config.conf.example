@@ -1,0 +1,39 @@
+# Configuración de rclone-gdrive-sync
+# Copia este archivo a ~/.config/gdrive-sync/config.conf y ajústalo a tus necesidades.
+
+# Carpeta local a sincronizar
+LOCAL_DIR="$HOME/GoogleDrive"
+
+# Nombre del remote en rclone (debe terminar en ":")
+REMOTE="gdrive:"
+
+# Archivo de registro (logs)
+LOG_FILE="$HOME/.local/share/rclone/gdrive-sync.log"
+
+# Archivo de filtros de exclusión
+FILTER_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/gdrive-sync/filter.txt"
+
+# Directorio de trabajo de rclone bisync
+WORKDIR="$HOME/.local/share/rclone/bisync_workdir"
+
+# Papelera local para archivos eliminados desde el remoto (--backup-dir1)
+TRASH_BASE="$HOME/.local/share/rclone/trash"
+
+# Días que se conservan los archivos en la papelera local
+TRASH_RETENTION_DAYS=30
+
+# Tamaño máximo del log en bytes antes de rotar (5 MiB por defecto)
+LOG_MAX_BYTES=5242880
+
+# Límites de transferencia para sincronización normal
+TPSLIMIT=8
+TPSLIMIT_BURST=8
+TRANSFERS=4
+CHECKERS=8
+
+# Opciones específicas de Google Drive
+DRIVE_EXPORT_FORMATS="docx,xlsx,pptx"
+DRIVE_CHUNK_SIZE="64M"
+
+# Notificaciones de escritorio (true/false)
+ENABLE_NOTIFICATIONS=true
