@@ -142,4 +142,10 @@ func TestDoctorFailureModes(t *testing.T) {
 	if rep3.Failures != 0 || rep3.Warnings == 0 {
 		t.Fatalf("expected warning (not failure) for shared client_id, got %d/%d", rep3.Failures, rep3.Warnings)
 	}
+
+	d4 := setupHealthyDoctor(t, fakeRclone{})
+	d4.PathEnv = filepath.Join(d4.Cfg.Home, ".local", "share", "..", "bin") + ":/usr/bin"
+	if rep4 := d4.Run(context.Background()); rep4.Warnings != 0 {
+		t.Fatalf("expected cleaned PATH entry to pass without warnings, got %d", rep4.Warnings)
+	}
 }

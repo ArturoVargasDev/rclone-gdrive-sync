@@ -243,18 +243,19 @@ func (d *Doctor) checkSystemd(r *Report) {
 		}
 	}
 
-	localBin := filepath.Join(d.Cfg.Home, ".local", "bin")
+	localBin := filepath.Clean(filepath.Join(d.Cfg.Home, ".local", "bin"))
 	pathEnv := d.PathEnv
 	if pathEnv == "" {
 		pathEnv = os.Getenv("PATH")
 	}
 	inPath := false
 	for _, p := range filepath.SplitList(pathEnv) {
-		if p == localBin || p == "/usr/bin" {
-			if p == localBin {
-				inPath = true
-				break
-			}
+		cleanP := filepath.Clean(p)
+		if cleanP == localBin {
+			inPath = true
+			break
+		}
+		if cleanP == "/usr/bin" {
 			if _, err := os.Stat(filepath.Join("/usr/bin", "gdrive-sync")); err == nil {
 				inPath = true
 				break
